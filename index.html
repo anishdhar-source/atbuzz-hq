@@ -925,7 +925,7 @@ function openAccount(){
 }
 
 // Email notifications: which kinds each person gets (all on by default)
-const EMAIL_KINDS={staff:[["task_assigned","A task is assigned to me"],["changes_asked","My work is sent back with changes"],["client_response","A brand approves or asks for changes (AMs)"],["client_feedback","A brand sends feedback (AMs)"],["meeting_invite","Someone books me for a meeting"],["bill_request","Operations sends a brand to bill (Finance)"]],client:[["client_approval","Work or a post is waiting for my approval"],["feedback_reply","My team replies to my note"],["bill_ready","A new invoice is ready"]]};
+const EMAIL_KINDS={staff:[["task_assigned","A task is assigned to me"],["changes_asked","My work is sent back with changes"],["client_response","A brand approves or asks for changes (AMs)"],["client_feedback","A brand sends feedback (AMs)"],["meeting_invite","Someone books me for a meeting"],["bill_request","Operations sends a brand to bill (Finance)"],["post_missing","A planned post wasn't found live (AMs)"]],client:[["client_approval","Work or a post is waiting for my approval"],["feedback_reply","My team replies to my note"],["bill_ready","A new invoice is ready"]]};
 function emailPrefsHTML(p){
   const kinds=EMAIL_KINDS[p.role==="client"?"client":"staff"],pr=p.emailPrefs||{},all=pr.all!==false;
   return`<div class="content" style="padding-top:0"><div class="section-title">Email notifications</div><p class="muted" style="margin:0;font-size:12.5px">Sent to ${esc(p.email||S.session?.user?.email||"your email")}, bundled every few minutes so you don't get flooded.</p>
@@ -1326,6 +1326,7 @@ function vCalendar(){
   <div class="filters"><label for="f-month" class="muted">Month</label><select id="f-month">${months.map(x=>`<option value="${x}" ${x===S.month?"selected":""}>${monthName(x)}</option>`).join("")}</select>${canAdd?`<button class="btn primary" data-addpost="1">Add post</button>`:""}</div></div>
   ${S.month===todayISO().slice(0,7)?postingTodayPanel(sc.posts):""}
   ${one?moodboardStrip(cf.client,S.month):""}
+  ${one?autoStrip(cf.client):""}
   ${one?`<section class="panel"><header><h2>Posting times · ${esc(cf.client)}</h2>${canPlanPosts(cf.client)?`<button class="btn sm" data-slots="${esc(cf.client)}">Edit posting times</button>`:""}</header><div class="body pt-sums">${slotSummary(cf.client)||`<span class="muted">No usual posting times yet. Set them once and every new post picks the right time.</span>`}</div></section>`:""}
   <div class="filters"><label for="cf-client" class="muted">Brand</label><select id="cf-client" data-cf="client"><option value="">All brands (${brandOpts.length})</option>${brandOpts.map(c=>`<option ${c===cf.client?"selected":""}>${esc(c)}</option>`).join("")}</select>
   ${all?`<select id="cf-am" data-cf="am" aria-label="Account Manager"><option value="">All Account Managers</option>${amOpts.map(a=>`<option ${a===cf.am?"selected":""}>${esc(a)}</option>`).join("")}</select>`:""}
@@ -2240,6 +2241,55 @@ async function vaultForm(f){
   btn.disabled=true;btn.textContent="Unlocking…";
   try{const key=await vaultDerive(pass,S.vaultMeta.salt);const ok=await vaultDec(key,S.vaultMeta.check_iv,S.vaultMeta.check_ct);if(ok!==VAULT_CHECK)throw 0;S.vaultKey=key;await vaultDecryptAll();toast("Vault open");renderView()}
   catch(e){btn.disabled=false;btn.textContent="Unlock";toast("That vault key isn't right");$("#vk-pass").select()}
+}
+/* ===== Automatic live-post check (Instagram, Facebook, YouTube) ===== */
+const AUTO_PLATS=[["Instagram","Instagram account ID","e.g. 17841400000000000"],["Facebook","Facebook Page ID","e.g. 104000000000000"],["YouTube","YouTube channel ID","starts with UC…"]];
+let socialsLoading=false;
+async function loadSocials(force){
+  if(!sb||S.isClient||(socialsLoading&&!force))return;socialsLoading=true;
+  const [a,r]=await Promise.all([sb.from("brand_socials").select("*"),sb.from("autopost_runs").select("*").order("at",{ascending:false}).limit(1)]);
+  socialsLoading=false;S.socials=a.error?[]:(a.data||[]);S.autoLast=r.error?null:((r.data||[])[0]||null);S.socialsLoaded=true;
+  if(S.tab==="calendar"&&!S.drawer)renderView();
+}
+const socialOf=(c,pl)=>(S.socials||[]).find(x=>x.client===c&&x.platform===pl&&x.active!==false);
+function autoStrip(c){
+  if(!S.socialsLoaded){loadSocials();return""}
+  const can=canPlanPosts(c),admin=role()==="ceo"||(isOps(S.me)&&!isFO(S.me));
+  const linked=AUTO_PLATS.map(([pl])=>[pl,socialOf(c,pl)]);
+  const any=linked.some(x=>x[1]);
+  const last=S.autoLast;
+  return`<section class="panel mb-strip"><div class="body mb-row"><span class="mb-ic" aria-hidden="true">🤖</span><div class="mb-txt"><b>Live-post check${any?"":" · not set up"}</b><small>${any?`HQ checks ${linked.filter(x=>x[1]).map(x=>esc(x[0])+(x[1].account_name?` (${esc(x[1].account_name)})`:"")).join(", ")} every 30 minutes and adds the live link itself.`:"Connect this brand's Instagram, Facebook or YouTube and HQ marks posts live by itself."}${last?` Last check ${esc(ago(last.at))}: ${last.found} found${last.missing?`, ${last.missing} not found`:""}.`:""} LinkedIn, X, Threads and Pinterest: paste links by hand.</small></div>
+  <span class="mb-acts">${admin&&any?`<button class="btn sm" data-autorun="1">Check now</button>`:""}${can?`<button class="btn sm ${any?"":"primary"}" data-autoset="${esc(c)}">${any?"Accounts":"Connect accounts"}</button>`:""}</span></div></section>`;
+}
+function openAutoSet(c){
+  S.drawer={kind:"autoset",client:c};
+  $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="das" style="width:min(560px,100%)">
+  <header><div><div class="eyebrow">Live-post check</div><h2 id="das" style="margin-top:4px">${esc(c)}</h2><div class="muted">HQ looks at these accounts every 30 minutes and fills in the live link for planned posts.</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
+  <div class="content"><div class="form">${AUTO_PLATS.map(([pl,l,ph])=>{const x=socialOf(c,pl);return`<div class="field full"><label for="as-${pl}">${l}${x?.account_name?` · ${esc(x.account_name)}`:""}</label><input id="as-${pl}" data-asplat="${pl}" value="${esc(x?.account_id||"")}" placeholder="${ph}" autocomplete="off"></div>`}).join("")}</div>
+  <div class="notice" style="font-size:13px">Don't know the IDs? Press <b>Find from Meta</b> to list the Facebook Pages and Instagram accounts At Buzz manages, then pick this brand's.</div>
+  <button class="btn" data-asfind="1">Find from Meta</button><div id="as-found" style="margin-top:10px"></div></div>
+  <footer><button class="btn" data-close="1">Cancel</button><button class="btn primary" data-assave="1">Save</button></footer></aside>`;
+}
+async function autoFind(btn){
+  btn.disabled=true;btn.textContent="Looking…";
+  const {data,error}=await sb.functions.invoke("check-posts",{body:{action:"discover"}});btn.disabled=false;btn.textContent="Find from Meta";
+  const box=$("#as-found");if(!box)return;
+  if(error||data?.error){box.innerHTML=`<div class="notice warn">${esc(data?.error||"Couldn't reach Meta. The CEO needs to connect the Meta token first (see the setup note).")}</div>`;return}
+  const ps=data?.pages||[];if(!ps.length){box.innerHTML=`<div class="notice warn">The Meta token can't see any Pages yet.</div>`;return}
+  box.innerHTML=`<div class="scroll"><table><thead><tr><th>Facebook Page</th><th>Instagram</th><th></th></tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(p.page_name)}</td><td>${p.ig_username?"@"+esc(p.ig_username):"—"}</td><td><button class="btn sm" data-aspick="${esc(p.page_id)}|${esc(p.ig_id||"")}|${esc(p.page_name)}|${esc(p.ig_username||"")}">Use</button></td></tr>`).join("")}</tbody></table></div>`;
+}
+async function autoSave(btn){
+  const c=S.drawer?.client;if(!c)return;btn.disabled=true;
+  const names=S.drawer.names||{};
+  for(const [pl] of AUTO_PLATS){
+    const v=($("#as-"+pl)?.value||"").trim(),cur=socialOf(c,pl);
+    if(!v&&cur){const {error}=await sb.from("brand_socials").delete().eq("client",c).eq("platform",pl);if(error){btn.disabled=false;toast(errMsg(error,"Couldn't save"));return}continue}
+    if(!v)continue;
+    if(!/^[A-Za-z0-9_-]{2,80}$/.test(v)){btn.disabled=false;toast(`${pl}: paste the account ID only (letters and numbers)`);$("#as-"+pl).focus();return}
+    const {error}=await sb.from("brand_socials").upsert({client:c,platform:pl,account_id:v,account_name:names[pl]||(cur?.account_id===v?cur.account_name:null)||null,active:true,updated_by:S.me});
+    if(error){btn.disabled=false;toast(errMsg(error,"Couldn't save"));return}
+  }
+  btn.disabled=false;closeDrawer();toast("Saved. HQ checks these accounts every 30 minutes.");await loadSocials(true);
 }
 /* ===== Client notes & feedback ===== */
 const fbOpen=()=>(S.feedback||[]).filter(f=>f.status==="Open");
@@ -3905,7 +3955,7 @@ function openPost(id){
     ${can?`<div class="field full"><label for="dp-media">Media / Canva link</label><input id="dp-media" value="${esc(p.media||"")}"></div><div class="field full"><label for="dp-url">Post URL (after publishing)</label><input id="dp-url" value="${esc(p.url||"")}"></div>`:ro("Media link",p.media)+ro("Post URL",p.url)}
   </div></div>
   ${canMarkPosted(p)?`<div class="content" style="padding-top:0"><div class="section-title">${isDelivered(p)?"Posted · delivered":"Mark as posted"}</div>
-    ${isDelivered(p)?`<div class="notice green">Posted ${fmtD(p.postedAt||p.date)}${p.postedBy?` by ${esc(p.postedBy)}`:""}: ${linkOut(p.url,"View post")}. Counted as delivered and shown in the client portal.</div>`:`<p class="muted" style="margin:0;font-size:13px">Once it's live, paste the post link. It counts as delivered and the client sees it in their portal.</p>`}
+    ${isDelivered(p)?`<div class="notice green">${p.detectedBy==="auto"?"🤖 Found automatically: posted":"Posted"} ${fmtD(p.postedAt||p.date)}${p.postedBy&&p.detectedBy!=="auto"?` by ${esc(p.postedBy)}`:""}: ${linkOut(p.url,"View post")}. Counted as delivered and shown in the client portal.</div>`:`<p class="muted" style="margin:0;font-size:13px">Once it's live, paste the post link. It counts as delivered and the client sees it in their portal.</p>`}
     <div class="form"><div class="field full"><label for="mp-url">Live post link</label><input id="mp-url" type="url" value="${esc(p.url||"")}" placeholder="https://www.instagram.com/p/…"></div><div class="field"><label for="mp-date">Posted on</label><input id="mp-date" type="date" value="${esc(p.postedAt||(p.date&&p.date<=todayISO()?p.date:todayISO()))}"></div><div class="field" style="justify-content:flex-end"><button class="btn primary" data-markposted="${esc(p._id)}">${isDelivered(p)?"Update link":"Mark posted"}</button></div></div></div>`:""}
   <footer><button class="btn" data-close="1">${can?"Cancel":"Close"}</button>${can?`<button class="btn primary" data-savepost="${esc(p._id)}">Save</button>`:""}</footer></aside>`;
 }
@@ -4067,6 +4117,11 @@ document.addEventListener("click",async e=>{
   if(d.tab&&S.tab==="notes"&&S.noteEdit){stopTranscript();await saveNote();S.noteEdit=null}
   if(d.workupdate){openWorkUpdate(false);return}
   if(d.call){startCall(d.call);return}
+  if(d.autoset){openAutoSet(d.autoset);return}
+  if(d.asfind){autoFind(b);return}
+  if(d.aspick){const[pg,ig,pn,iu]=d.aspick.split("|");if(ig){$("#as-Instagram").value=ig}$("#as-Facebook").value=pg;S.drawer.names={Facebook:pn,Instagram:iu?"@"+iu:null};toast("Filled in. Press Save.");return}
+  if(d.assave){autoSave(b);return}
+  if(d.autorun){b.disabled=true;b.textContent="Checking…";const {data,error}=await sb.functions.invoke("check-posts",{body:{action:"run"}});b.disabled=false;b.textContent="Check now";if(error||data?.error){toast(data?.error||"The check couldn't run. Is the Meta token set?");return}toast(`Checked: ${data.found} post${data.found===1?"":"s"} found live${data.errors?.length?` · ${data.errors.length} account error${data.errors.length>1?"s":""}`:""}`);await Promise.all([loadTable("posts"),loadSocials(true)]);render();return}
   if(d.mbedit){const[c,m]=d.mbedit.split("|");openMoodboard(c,m);return}
   if(d.mbsave){saveMoodboard(b,false);return}
   if(d.mbdel){saveMoodboard(b,true);return}
