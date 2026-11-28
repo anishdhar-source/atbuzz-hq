@@ -828,7 +828,7 @@ function tabsFor(){
 function tabsForBase(){
   if(S.isClient||S.portalPreview)return clientTabs();
   const r=role(),me=S.me;
-  if(r==="hr")return[["attendance","Active hours"],["perf","People performance"],["kra","KRA & KPI"],["how","How work moves"]];
+  if(r==="hr")return[["attendance","Active hours"],["perf","People performance"],["kra","KRA & KPI"],["handover","Hand-over"],["how","How work moves"]];
   if(r==="finance")return[["delivery","Delivery check"],["bills","Bills"],["portal","Client portal"],["clients","Client output"],["how","How work moves"]];
   if(r==="ceo")return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["bills","Bills"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["kra","KRA & KPI"],["setup","Clients & teams"],["portal","Client portal"],["how","How work moves"],["access","Team & access"]];
   if(r==="manager"&&isFO(me))return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["setup","Clients & teams"],["portal","Client portal"],["access","Team & access"],["how","How work moves"]];
@@ -896,7 +896,7 @@ function renderView(){
   if(!S.identityKnown||!S.live){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>Loading your workspace</h1><p>Tasks, posts, clients and the team load from the shared workspace.</p></div></div>`;return}
   if(!S.team.length){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>No team yet</h1><p>Add your team in Supabase first (see SETUP.md).</p></div></div>`;return}
   if(S.tab==="notes"&&S.noteEdit&&$("#nt-body")&&!S.noteRerender)return;S.noteRerender=false;
-  const fn={links:vLinks,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
+  const fn={links:vLinks,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
   v.innerHTML=fn();
   if(S.tab==="chat")afterChatRender();
   if(S.tab==="sop")watchSopEnd();
@@ -1046,6 +1046,7 @@ function vOverview(){
   const selfCount=open.filter(selfRaised).length;
   return`<div class="head"><div><div class="eyebrow">CEO view · ${new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long"})}</div><h1>How At Buzz is running today</h1><p>${S.clients.filter(c=>c.status==="Active").length} active clients · ${staffCount()} people · Delhi ${delhi} open / Kolkata ${open.length-delhi} open · ${selfCount} open tasks added by employees themselves</p></div>${addBtn()}</div>
   ${kpiStrip(S.tasks,S.posts)}
+  ${coverPanel(true)}
   ${fbPanel(S.feedback||[])}
   ${idlePanel(idleWork)}
   ${idleBrandsPanel(idleBrands(false))}
@@ -1283,6 +1284,7 @@ function vToday(){
   return`<div class="head"><div><div class="eyebrow">${esc(p?.position||"Account Manager")} · ${esc(p?.office||"")}</div><h1>Good ${new Date().getHours()<12?"morning":"afternoon"}, ${esc(first(S.me))}</h1><p>${sc.all?"All delivery work":`${sc.clients.length} clients · ${sc.people.length} people on your work`} · ${open.length} open tasks</p></div>${addBtn("Assign a task")}</div>
   ${kpiStrip(sc.tasks,sc.clients.length?sc.posts:null)}
   ${isOps(S.me)?idlePanel(S.tasks.filter(t=>isOpen(t)&&flag(t).stale))+idleBrandsPanel(idleBrands(false)):idleBrandsPanel(idleBrands(true))}
+  ${coverPanel(false)}
   ${fbPanel((S.feedback||[]).filter(f=>{const c=S.clients.find(x=>x.name===f.client);return isOps(S.me)||(c&&isAmOf(c,S.me))}))}
   ${postingTodayPanel(S.posts.filter(p=>{const c=S.clients.find(x=>x.name===p.client);return c&&isAmOf(c,S.me)}),"Your posts today")}
   <div class="grid2">
@@ -3715,7 +3717,7 @@ function vLinks(){
     return`<article class="panel" style="padding:0"><header style="padding:12px 14px"><div style="min-width:0"><h2 style="font-size:15px">${esc(c.name)}</h2><div class="muted" style="font-size:12px">AM ${esc(c.am||"—")}${extrasOf(c.name,"am").length?` · co-AM ${esc(extrasOf(c.name,"am").join(", "))}`:""}${c.backupAm?` · backup ${esc(c.backupAm)}`:""} · <b style="color:${n===LINK_KINDS.length?"var(--ok)":"var(--warn)"}">${n}/${LINK_KINDS.length} folders linked</b></div></div>${ed?`<button class="btn sm ${n<LINK_KINDS.length?"primary":""}" data-addlink="${esc(c.name)}">${n?"Edit links":"Add links"}</button>`:""}</header>
     <div style="padding:10px 14px;display:flex;flex-direction:column;gap:5px">${LINK_KINDS.map(row).join("")}${extra.map(l=>row([l.kind,l.label||"Other"])).join("")}</div></article>`};
   return`<div class="head"><div><div class="eyebrow">Drive folders per brand</div><h1>Brand links</h1><p>Each brand's standard Drive folders (01 GTM to 11 Content Approval) in one place. Everyone on the brand's team can open them; the AM and Operations keep them up to date.</p></div>
-  ${admin&&S.canWrite?`<button class="btn primary" data-handover="1">Hand over an AM's brands</button>`:""}</div>
+  ${role()==="ceo"&&S.canWrite?`<button class="btn primary" data-handover="1">Hand over an AM's brands</button>`:""}</div>
   <div class="kpis"><div class="kpi"><b>${brands.length}</b><span>Brands</span></div><div class="kpi ${complete<brands.length?"warn":"ok"}"><b>${complete}</b><span>Brands with all ${LINK_KINDS.length} folders linked</span></div><div class="kpi"><b>${all.length}</b><span>Links saved</span></div><div class="kpi ${risky?"bad":"ok"}"><b>${risky}</b><span>Folders not owned by ${COMPANY_ACC}</span></div></div>
   ${risky?`<div class="notice warn"><b>Keep every brand folder owned by ${COMPANY_ACC}.</b> Folders owned by someone's own account ("me" in Drive) disappear when that account is closed. In Drive, move them into the ${COMPANY_ACC} folder (or change the owner), then tick "Owned by ${COMPANY_ACC}" on the link.</div>`:""}
   <div class="filters"><input id="lk-q" placeholder="Search brand" value="${esc(S.linkQ||"")}" aria-label="Search">${admin?`<select id="lk-am" aria-label="Account Manager"><option value="">All Account Managers</option>${ams.map(a=>`<option ${a===S.linkAm?"selected":""}>${esc(a)}</option>`).join("")}</select>`:""}<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="lk-all" ${S.linkAll?"checked":""}> Include offboarding brands</label></div>
@@ -3816,17 +3818,33 @@ function holdingsOf(n){
   const t=todayISO();
   return{brands,tasks:S.tasks.filter(x=>x.owner===n&&x.status!=="Done").length,posts:S.posts.filter(x=>(x.am===n||x.designer===n)&&String(x.date||"")>=t&&x.status!=="Published").length,reports:S.team.filter(x=>x.reportsTo===n&&x.active!==false).length,desk:!!person(n)?.desk};
 }
+const canMovePeople=()=>S.canWrite&&S.me===S.realMe&&(role()==="ceo"||role()==="hr");
 function handoverPanel(){
-  if(!(role()==="ceo"||(isOps(S.me)&&!isFO(S.me)))||!S.canWrite)return"";
+  if(!canMovePeople())return"";
   const ppl=S.team.filter(p=>p.role!=="client"&&p.active!==false&&p.name!==S.realMe).sort((a,b)=>a.name.localeCompare(b.name));
   const f=S.hoFrom||"",h=f?holdingsOf(f):null,fp=person(f);
   const to=ppl.filter(p=>p.name!==f).sort((a,b)=>((b.dept===fp?.dept)-(a.dept===fp?.dept))||a.name.localeCompare(b.name));
   return`<section class="panel"><header><h2>Someone leaving? Hand over in one click</h2><span class="muted">Moves every brand role, open task, upcoming post and reporting line to the person taking over</span></header><div class="body">
   <div class="form"><div class="field"><label for="hx-from">Who is leaving / moving</label><select id="hx-from"><option value="">Pick a person…</option>${ppl.map(p=>`<option ${p.name===f?"selected":""}>${esc(p.name)}</option>`).join("")}</select></div>
-  <div class="field"><label for="hx-to">Who takes over</label><select id="hx-to"><option value="">Pick a person…</option>${to.map(p=>`<option value="${esc(p.name)}">${esc(p.name)}${fp&&p.dept===fp.dept?` · ${esc(p.dept)}`:""}</option>`).join("")}<option value="__none">Nobody yet (leave unassigned)</option></select></div></div>
+  <div class="field"><label for="hx-to">Who takes over</label><select id="hx-to"><option value="">Pick a person…</option>${to.map(p=>`<option value="${esc(p.name)}">${esc(p.name)}${fp&&p.dept===fp.dept?` · ${esc(p.dept)}`:""}</option>`).join("")}<option value="__none">${fp?.reportsTo&&person(fp.reportsTo)?.active!==false?`Their manager covers (${esc(fp.reportsTo)})`:"Nobody yet (leave unassigned)"}</option></select></div></div>
   ${h?`<div class="notice" style="font-size:13px"><b>${esc(f)}</b>${fp?.position?` · ${esc(fp.position)}`:""} holds: ${h.brands.length?`<b>${h.brands.length}</b> brand role${h.brands.length>1?"s":""} (${esc(h.brands.join(", "))})`:"no brand roles"} · <b>${h.tasks}</b> open task${h.tasks===1?"":"s"} · <b>${h.posts}</b> upcoming post${h.posts===1?"":"s"} · <b>${h.reports}</b> ${h.reports===1?"person reports":"people report"} to them${h.desk?" · runs the Design desk":""}.</div>
   <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="hx-exit" checked> They are leaving: remove their HQ access (their past work stays in history)</label>
   <button class="btn primary" data-hogo="1">Hand over everything</button>`:""}</div></section>`;
+}
+// who is away today and what needs cover: managers see their team, CEO / Operations / HR see everyone
+function coverPanel(all){
+  const t=todayISO(),me=S.me,r=role();
+  const wide=all||r==="ceo"||r==="hr"||(isOps(me)&&!isFO(me));
+  const tree=reportsTree(me);
+  const ppl=S.team.filter(p=>p.active!==false&&p.role!=="client"&&p.name!==me&&(wide||tree.has(p.name))&&onLeave(p.name,t));
+  const vacant=wide?S.clients.filter(c=>(c.status||"Active")==="Active"&&!/^\s*—/.test(c.am||"")&&(!c.am||!person(c.am)||person(c.am).active===false)):[];
+  if(!ppl.length&&!vacant.length)return"";
+  const row=p=>{const ts=S.tasks.filter(x=>x.owner===p.name&&isOpen(x)),br=S.clients.filter(c=>(c.status||"Active")==="Active"&&c.am===p.name);
+    const cover=p.reportsTo||"their manager";
+    return`<div class="item"><div><b>${esc(p.name)}</b> <span class="chip warn">On leave today</span><div class="muted" style="font-size:12.5px">${ts.length} open task${ts.length===1?"":"s"}${br.length?` · AM of ${esc(br.map(c=>c.name+(c.backupAm?` (secondary ${first(c.backupAm)} covers)`:"")).join(", "))}`:""} · tasks covered by <b>${esc(cover)}</b></div>
+    ${ts.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${ts.slice(0,6).map(x=>`<button class="btn sm" data-task="${esc(x._id)}">${esc(x.client)}: ${esc(String(x.title).slice(0,40))}</button>`).join("")}${ts.length>6?`<span class="muted">+${ts.length-6} more</span>`:""}</div>`:""}</div></div>`};
+  return`<section class="panel"><header><h2>🤝 Covering today</h2><span class="muted">${ppl.length} away${vacant.length?` · ${vacant.length} brand${vacant.length>1?"s":""} without an AM`:""}</span></header><div class="body list">${ppl.map(row).join("")}
+  ${vacant.length?`<div class="item"><div><b>Brands without an Account Manager</b> <span class="chip info">Operations covers</span><div class="muted" style="font-size:12.5px">${esc(vacant.map(c=>c.name).join(", "))}</div></div></div>`:""}</div></section>`;
 }
 function leadPanel(ceo){
   const n=leadDays();
@@ -4093,6 +4111,8 @@ function accessMatrixHTML(){
     ["Schedule, calls, chat",Y,Y,Y,Y,Y,Y,Y,N],
     ["Notes","Own + shared","Own + shared","Own + shared","Own + shared","Own + shared","Own + shared","Own + shared",N],
     ["🔒 Vault (passwords, locked links)","Open + give access","Open + give access",N,"Only if given access","Only if given access","Only if given access","Only if given access",N],
+    ["Move people / one-click hand-over",Y,N,N,N,N,Y,N,N],
+    ["MOU links",Y,"Vineet, Priyanka",N,N,N,N,Y,N],
     ["View the app as someone",Y,N,N,N,N,N,N,N]];
   return`<div class="scroll"><table class="va-matrix"><thead><tr><th>What</th>${cols.map(c=>`<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr><td><b style="font-weight:600">${r[0]}</b></td>${r.slice(1).map(v=>`<td class="${v===N?"va-no":v===Y?"va-yes":""}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
   <p class="muted" style="font-size:12px;margin:8px 0 0">Operations = Vineet and Priyanka. Founder's Office = Sehej. Brands never see other brands, and only see sections you switch on in Client portal. Each person's private notes stay private, even in "View as".</p>`;
@@ -4130,13 +4150,13 @@ document.addEventListener("click",async e=>{
   if(d.whoami){if(S.me!==S.realMe){setMe(S.realMe);S.tab="access";render()}else openAccount();return}
   if(d.endpreview){if(S.portalPreview){S.portalPreview=null;S.portal=null;clearInterval(portalTimer)}closeDrawer();setMe(S.realMe);S.tab=null;render();return}
   if(d.viewas){openViewAs();return}
-  if(d.hogo){const from=S.hoFrom,toV=$("#hx-to").value,ex=$("#hx-exit").checked;if(!from){toast("Pick who is leaving");return}if(!toV){toast("Pick who takes over, or choose Nobody yet");$("#hx-to").focus();return}
-    const to=toV==="__none"?null:toV;if(!confirm(`Hand over everything from ${from} to ${to||"nobody (unassigned)"}${ex?` and remove ${from}'s HQ access`:""}?`))return;
+  if(d.hogo){const from=S.hoFrom,toV=$("#hx-to").value,ex=$("#hx-exit").checked;if(!from){toast("Pick who is leaving");return}if(!toV){toast("Pick who takes over, or let their manager cover");$("#hx-to").focus();return}
+    const to=toV==="__none"?null:toV;const mgr=person(from)?.reportsTo;if(!confirm(`Hand over everything from ${from} to ${to||(mgr?mgr+" (their manager)":"nobody (unassigned)")}${ex?` and remove ${from}'s HQ access`:""}?`))return;
     b.disabled=true;b.textContent="Handing over…";const {data,error}=await sb.rpc("handover_person",{p_from:from,p_to:to,p_exit:ex});b.disabled=false;b.textContent="Hand over everything";
     if(error){toast(errMsg(error,"Couldn't hand over"));return}
     const x=data||{},br=Object.entries(x).filter(([k])=>k.startsWith("brands_")).reduce((a,[,v])=>a+v,0);
     await Promise.all(["people","clients","tasks","posts","client_team"].map(t=>loadTable(t).catch(()=>{})));S.hoFrom="";
-    toast(`Done: ${br} brand role${br===1?"":"s"}, ${x.open_tasks||0} task${x.open_tasks===1?"":"s"}, ${x.upcoming_posts||0} post${x.upcoming_posts===1?"":"s"}, ${x.reports||0} reporting line${x.reports===1?"":"s"} moved${x.access_removed?` · ${from}'s access removed`:""}`);render();return}
+    toast(`Done: ${br} brand role${br===1?"":"s"}, ${x.open_tasks||0} task${x.open_tasks===1?"":"s"}, ${x.upcoming_posts||0} post${x.upcoming_posts===1?"":"s"}, ${x.reports||0} reporting line${x.reports===1?"":"s"} moved to ${x.to||"nobody"}${x.access_removed?` · ${from}'s access removed`:""}`);render();return}
   if(d.mouedit){openMou(d.mouedit);return}
   if(d.mousave){saveMou(b,false);return}
   if(d.moudel){if(confirm("Remove this MOU link?"))saveMou(b,true);return}
@@ -4162,7 +4182,7 @@ document.addEventListener("click",async e=>{
   if(d.teamrm){teamChange(S.drawer.client,d.teamrm,d.teamp,false);return}
   if(d.addlink){openLink(null,d.addlink);return}
   if(d.savelinks){saveLinks(d.savelinks,b);return}
-  if(d.handover){openHandover();return}
+  if(d.handover){if(role()!=="ceo")return;openHandover();return}
   if(d.dohandover){doHandover(b);return}
   if(d.form){S.formPart=S.formPart||"client";openForm(d.form);return}
   if(d.startform){startForm(d.startform,$("#fm-client")?.value,b);return}
