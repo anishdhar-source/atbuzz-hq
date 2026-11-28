@@ -582,11 +582,15 @@ function canEditTask(t){
   if(r==="manager"&&managerScope(S.me).tasks.includes(t))return"full";
   if(t.raisedBy===S.me)return"full";
   if(isCoord(S.me)&&isDesk(t))return"desk";
+  if(isProdCoord(S.me)&&isShootTask(t))return"desk";
   if(t.owner===S.me)return"owner";
   return false;
 }
 const isCreative=n=>person(n)?.dept==="Creative";
 const isProduction=n=>person(n)?.dept==="Production";
+// position-based: whoever holds the position "Production Coordinator" runs all shoots
+const isProdCoord=n=>/^\s*production coordinator\s*$/i.test(person(n)?.position||"");
+const isShootTask=t=>t.dept==="Production"||t.type==="Shoot";
 
 /* ---------- data ---------- */
 // Former team members (active = false) are kept for history but left out of every list and dropdown.
@@ -1226,6 +1230,7 @@ function vAccess(){
   ${S.team.filter(p=>p.role!=="client").slice().sort((a,b)=>(order[a.role]??9)-(order[b.role]??9)||(a.dept||"").localeCompare(b.dept||"")||a.name.localeCompare(b.name)).map(p=>`<tr><td><b style="font-weight:600">${esc(p.name)}</b></td><td>${pSel(p,"dept",DEPT_LIST)}</td><td><input data-pfield="position" data-pid="${esc(p._id)}" value="${esc(p.position||"")}" aria-label="Position for ${esc(p.name)}" ${dis(p)} style="min-width:200px"></td><td>${pSel(p,"office",officeNames(true))}</td><td>${pSel(p,"reports_to",["",...S.team.filter(x=>x.name!==p.name).map(x=>x.name)],"reportsTo")}</td><td><input list="tzlist" data-pfield="timezone" data-pid="${esc(p._id)}" value="${esc(p.timezone||"")}" placeholder="${esc(officeRec(p.name)?.timezone||"Office default")}" aria-label="Time zone for ${esc(p.name)}" ${dis(p)} style="min-width:160px"></td><td><input type="email" data-email-for="${esc(p._id)}" value="${esc(p.email||"")}" placeholder="name@company.com" aria-label="Login email for ${esc(p.name)}" ${dis(p)}></td><td>${roleSel(p)}</td><td>${loginCell(p)}</td><td>${ceo&&S.canWrite&&p.name!==S.realMe?`<button class="btn sm ghost" data-rmperson="${esc(p._id)}" style="color:var(--bad)">Remove</button>`:""}</td></tr>`).join("")}
   </tbody></table></div></section>
   ${S.former.length?`<section class="panel"><header><h2>Former team members</h2><span class="muted">Can't sign in. Their past work stays in reports and history.</span></header><div class="scroll"><table><thead><tr><th>Name</th><th>Department</th><th>Position</th><th>Office</th><th>Still listed on</th><th></th></tr></thead><tbody>${S.former.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>{const tie=personTies(p.name);return`<tr><td><b style="font-weight:600">${esc(p.name)}</b></td><td>${esc(p.dept||"")}</td><td>${esc(p.position||"")}</td><td>${esc(p.office||"")}</td><td>${tie.clients.length||tie.reportees.length?`<span class="chip warn">${esc([tie.clients.length?tie.clients.length+" client team"+(tie.clients.length>1?"s":""):"",tie.reportees.length?tie.reportees.length+" reportee"+(tie.reportees.length>1?"s":""):""].filter(Boolean).join(" · "))}</span><div class="muted" style="font-size:12px">${esc([...tie.clients,...tie.reportees.map(n=>"reportee: "+n)].join(", "))}</div>`:`<span class="muted">Nothing</span>`}</td><td style="white-space:nowrap">${ceo&&S.canWrite?`<button class="btn sm" data-restoreperson="${esc(p._id)}">Restore</button> <button class="btn sm ghost" data-delperson="${esc(p._id)}" style="color:var(--bad)">Delete for good</button>`:""}</td></tr>`}).join("")}</tbody></table></div></section>`:""}
+  ${handoverPanel()}
   ${checkinPanel(ceo)}
   ${leadPanel(ceo)}
   ${officesPanel(ceo||isOps(S.me))}
@@ -3804,6 +3809,25 @@ async function teamChange(client,role,personName,add){
 let TZ_LIST=null;
 function tzDatalist(){if(!TZ_LIST){try{TZ_LIST=Intl.supportedValuesOf("timeZone")}catch(e){TZ_LIST=["Asia/Kolkata","Asia/Dubai","Asia/Singapore","Europe/London","Europe/Berlin","America/New_York","America/Los_Angeles","Australia/Sydney"]}}
   if(!$("#tzlist")){const d=document.createElement("datalist");d.id="tzlist";d.innerHTML=TZ_LIST.map(z=>`<option value="${z}">`).join("");document.body.appendChild(d)}}
+const HO_FIELDS=[["am","Account Manager"],["backupAm","Secondary"],["designer","Designer"],["designer2","Backup designer"],["pm","Performance Marketing"],["seo","SEO"],["web","Website"],["inf","Influencer"],["prod","Production"]];
+function holdingsOf(n){
+  const brands=[];S.clients.forEach(c=>HO_FIELDS.forEach(([f,l])=>{if(c[f]===n)brands.push(`${c.name} (${l})`)}));
+  (S.clientTeam||[]).filter(x=>x.person===n).forEach(x=>brands.push(`${x.client} (team)`));
+  const t=todayISO();
+  return{brands,tasks:S.tasks.filter(x=>x.owner===n&&x.status!=="Done").length,posts:S.posts.filter(x=>(x.am===n||x.designer===n)&&String(x.date||"")>=t&&x.status!=="Published").length,reports:S.team.filter(x=>x.reportsTo===n&&x.active!==false).length,desk:!!person(n)?.desk};
+}
+function handoverPanel(){
+  if(!(role()==="ceo"||(isOps(S.me)&&!isFO(S.me)))||!S.canWrite)return"";
+  const ppl=S.team.filter(p=>p.role!=="client"&&p.active!==false&&p.name!==S.realMe).sort((a,b)=>a.name.localeCompare(b.name));
+  const f=S.hoFrom||"",h=f?holdingsOf(f):null,fp=person(f);
+  const to=ppl.filter(p=>p.name!==f).sort((a,b)=>((b.dept===fp?.dept)-(a.dept===fp?.dept))||a.name.localeCompare(b.name));
+  return`<section class="panel"><header><h2>Someone leaving? Hand over in one click</h2><span class="muted">Moves every brand role, open task, upcoming post and reporting line to the person taking over</span></header><div class="body">
+  <div class="form"><div class="field"><label for="hx-from">Who is leaving / moving</label><select id="hx-from"><option value="">Pick a person…</option>${ppl.map(p=>`<option ${p.name===f?"selected":""}>${esc(p.name)}</option>`).join("")}</select></div>
+  <div class="field"><label for="hx-to">Who takes over</label><select id="hx-to"><option value="">Pick a person…</option>${to.map(p=>`<option value="${esc(p.name)}">${esc(p.name)}${fp&&p.dept===fp.dept?` · ${esc(p.dept)}`:""}</option>`).join("")}<option value="__none">Nobody yet (leave unassigned)</option></select></div></div>
+  ${h?`<div class="notice" style="font-size:13px"><b>${esc(f)}</b>${fp?.position?` · ${esc(fp.position)}`:""} holds: ${h.brands.length?`<b>${h.brands.length}</b> brand role${h.brands.length>1?"s":""} (${esc(h.brands.join(", "))})`:"no brand roles"} · <b>${h.tasks}</b> open task${h.tasks===1?"":"s"} · <b>${h.posts}</b> upcoming post${h.posts===1?"":"s"} · <b>${h.reports}</b> ${h.reports===1?"person reports":"people report"} to them${h.desk?" · runs the Design desk":""}.</div>
+  <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="hx-exit" checked> They are leaving: remove their HQ access (their past work stays in history)</label>
+  <button class="btn primary" data-hogo="1">Hand over everything</button>`:""}</div></section>`;
+}
 function leadPanel(ceo){
   const n=leadDays();
   return`<section class="panel"><header><h2>Planning lead time</h2><span class="muted">How many days before a post goes live the content must be client-approved. Account Managers also can't give design or video work a delivery date sooner than this.</span></header>
@@ -3946,7 +3970,8 @@ function openTask(id,opts={}){
   <div class="content">
     <div class="flow">${FLOW.map((s,i)=>`<span class="${s===t.status?"on":i<fi?"past":""}">${s}</span>`).join("")}${["Blocked","On hold"].includes(t.status)?`<span class="stop">${t.status}</span>`:""}</div>
     ${!mode?`<div class="notice">You can see this task. Its owner and the managers on this client update it.</div>`:""}
-    ${deskM?`<div class="notice green">Design desk: you can change the designer, due date and priority. The Account Manager approves the work.</div>`:""}
+    ${deskM&&isShootTask(t)&&isProdCoord(S.me)?`<div class="notice green">Production Coordinator: you can change who shoots, the shoot date, priority and status.</div>`:""}
+    ${deskM&&!(isShootTask(t)&&isProdCoord(S.me))?`<div class="notice green">Design desk: you can change the designer, due date and priority. The Account Manager approves the work.</div>`:""}
     ${t.qcBy?`<div class="notice green">Quality checked by ${esc(t.qcBy)}</div>`:""}
     ${opts.block?`<div class="notice warn">Set Status to Blocked and write what is stopping you in Remarks, then Save. Your manager sees it straight away.</div>`:""}
     <div class="form">
@@ -4105,6 +4130,13 @@ document.addEventListener("click",async e=>{
   if(d.whoami){if(S.me!==S.realMe){setMe(S.realMe);S.tab="access";render()}else openAccount();return}
   if(d.endpreview){if(S.portalPreview){S.portalPreview=null;S.portal=null;clearInterval(portalTimer)}closeDrawer();setMe(S.realMe);S.tab=null;render();return}
   if(d.viewas){openViewAs();return}
+  if(d.hogo){const from=S.hoFrom,toV=$("#hx-to").value,ex=$("#hx-exit").checked;if(!from){toast("Pick who is leaving");return}if(!toV){toast("Pick who takes over, or choose Nobody yet");$("#hx-to").focus();return}
+    const to=toV==="__none"?null:toV;if(!confirm(`Hand over everything from ${from} to ${to||"nobody (unassigned)"}${ex?` and remove ${from}'s HQ access`:""}?`))return;
+    b.disabled=true;b.textContent="Handing over…";const {data,error}=await sb.rpc("handover_person",{p_from:from,p_to:to,p_exit:ex});b.disabled=false;b.textContent="Hand over everything";
+    if(error){toast(errMsg(error,"Couldn't hand over"));return}
+    const x=data||{},br=Object.entries(x).filter(([k])=>k.startsWith("brands_")).reduce((a,[,v])=>a+v,0);
+    await Promise.all(["people","clients","tasks","posts","client_team"].map(t=>loadTable(t).catch(()=>{})));S.hoFrom="";
+    toast(`Done: ${br} brand role${br===1?"":"s"}, ${x.open_tasks||0} task${x.open_tasks===1?"":"s"}, ${x.upcoming_posts||0} post${x.upcoming_posts===1?"":"s"}, ${x.reports||0} reporting line${x.reports===1?"":"s"} moved${x.access_removed?` · ${from}'s access removed`:""}`);render();return}
   if(d.mouedit){openMou(d.mouedit);return}
   if(d.mousave){saveMou(b,false);return}
   if(d.moudel){if(confirm("Remove this MOU link?"))saveMou(b,true);return}
@@ -4406,6 +4438,7 @@ document.addEventListener("change",async e=>{
   if(el.id==="f-follow"){S.follow=el.value;render();return}
   if(el.id==="f-mapclient"){S.mapClient=el.value;render();return}
   if(el.id==="previewAs"&&el.value){setMe(el.value);return}
+  if(el.id==="hx-from"){S.hoFrom=el.value;renderView();return}
   if(el.id==="v-client"){S.vaultF={...(S.vaultF||{}),client:el.value};renderView();return}
   if(el.id==="n-client"||el.id==="n-dept"){if(role()!=="employee")suggestOwner();return}
   if(el.dataset.pf){await updateClient(el.dataset.cname,{[el.dataset.pf]:el.checked});return}
