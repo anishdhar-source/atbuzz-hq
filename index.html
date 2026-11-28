@@ -785,7 +785,7 @@ function healFromError(err){
   $("#view").innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>This screen didn't load</h1><p>Your work is saved. Press reload. If it keeps happening, tell the CEO which tab you were on.</p></div><button class="btn primary" onclick="location.reload()">Reload</button></div>`;
 }
 function stopData(){
-  S.mous=[];S.mousLoaded=false;
+  S.mous=[];S.mousLoaded=false;S.fees=[];S.feesLoaded=false;
   S.vaultKey=null;S.vaultPlain={};S.vaultLoaded=false;S.vaultItems=[];S.vaultAccess=[];S.vaultLog=[];S.vaultMeta=null;
   started=false;db=null;clearCaches();clearTimeout(liveTimer);liveRetry=0;clearInterval(portalTimer);S.isClient=false;S.portal=null;S.portalPreview=null;
   if(channel&&sb){sb.removeChannel(channel);channel=null}
@@ -823,7 +823,8 @@ function tabsFor(){
   const t=tabsForBase();if(S.isClient||S.portalPreview)return t;
   t.splice(1,0,["cycle","Account cycle"]);
   const i=t.findIndex(x=>x[0]==="how");t.splice(i<0?t.length:i,0,["schedule","Schedule"],["notes","Notes"],["sop","SOPs & policies"]);
-  if(canVault())t.splice(t.findIndex(x=>x[0]==="sop")+1,0,["vault","🔒 Vault"]);return t;
+  if(canVault())t.splice(t.findIndex(x=>x[0]==="sop")+1,0,["vault","🔒 Vault"]);
+  if(canSeeRevenue()){const bi=t.findIndex(x=>x[0]==="bills"||x[0]==="delivery");t.splice(bi<0?1:bi+1,0,["revenue","₹ On paper vs actual"])}return t;
 }
 function tabsForBase(){
   if(S.isClient||S.portalPreview)return clientTabs();
@@ -896,7 +897,7 @@ function renderView(){
   if(!S.identityKnown||!S.live){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>Loading your workspace</h1><p>Tasks, posts, clients and the team load from the shared workspace.</p></div></div>`;return}
   if(!S.team.length){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>No team yet</h1><p>Add your team in Supabase first (see SETUP.md).</p></div></div>`;return}
   if(S.tab==="notes"&&S.noteEdit&&$("#nt-body")&&!S.noteRerender)return;S.noteRerender=false;
-  const fn={links:vLinks,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
+  const fn={links:vLinks,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,revenue:vRevenue,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
   v.innerHTML=fn();
   if(S.tab==="chat")afterChatRender();
   if(S.tab==="sop")watchSopEnd();
@@ -1863,12 +1864,12 @@ async function convertLead(id,btn){
 
 /* ===== KRA & KPI ===== */
 const AUTO_KPI={discipline:"Work discipline: on-time HQ login and work check-ins",punctuality:"Days started on time % (from HQ)",dayupdates:"End-of-day updates filed % (from HQ)",delivered:"Tasks delivered (from HQ)",ontime:"On-time % (from HQ)",revisions:"Avg. revision rounds (from HQ)",overdue:"Overdue tasks now (from HQ)",sentback:"Times sent back (from HQ)",
-  checkins:"Work check-ins answered % (from HQ)",posts_live:"Brand posts live with link % (from the content calendar)",reports:"Monthly reports filled % (from HQ reports)",feedback:"Client notes answered within 1 day % (from HQ)",
+  checkins:"Work check-ins answered % (from HQ)",posts_live:"Brand posts live with link % (from the content calendar)",mou_delivery:"MOU scope delivered % (posts live vs each brand\'s monthly scope)",reports:"Monthly reports filled % (from HQ reports)",feedback:"Client notes answered within 1 day % (from HQ)",
   seo_kw:"Keywords in Google top 10, change vs last month (from reports)",seo_traffic:"Organic visits, change vs last month (from reports)",ads_results:"Ad leads / sales, change vs last month (from reports)",ads_cpr:"Cost per lead / sale, change vs last month (from reports)",
   bd_wins:"New clients won (from New wins)",bd_pipeline:"Open deal value (from New wins)"};
 const KRA_TEMPLATES={
   "Creative":[["Timely delivery","Share of pieces delivered by the due date","90%",30,"ontime"],["Quality","Average revision rounds per piece","1 or less",30,"revisions"],["Output","Pieces delivered in the month","As planned on the Design desk",25,"delivered"],["Craft & learning","New skill, template or process improvement","1 per month",15,""]],
-  "Account Management":[["Client delivery","Brand posts live with link on the planned date","95%",30,"posts_live"],["Client satisfaction","Client notes answered within 1 day","100%",25,"feedback"],["Reporting","Monthly reports filled for my brands","100%",20,"reports"],["Team coordination","Tasks delivered by the due date","90%",25,"ontime"]],
+  "Account Management":[["Delivery vs MOU","MOU scope delivered for my brands (posts live vs monthly scope)","100%",25,"mou_delivery"],["Client delivery","Brand posts live with link on the planned date","95%",20,"posts_live"],["Client satisfaction","Client notes answered within 1 day","100%",20,"feedback"],["Reporting","Monthly reports filled for my brands","100%",15,"reports"],["Team coordination","Tasks delivered by the due date","90%",20,"ontime"]],
   "Performance Marketing":[["Campaign results","Leads / sales vs last month","Growing",40,"ads_results"],["Spend efficiency","Cost per lead / sale vs last month","Lower or equal",30,"ads_cpr"],["Timely delivery","Share of tasks delivered by the due date","90%",30,"ontime"]],
   "SEO":[["Rankings","Keywords in top 10 vs last month","Growing",35,"seo_kw"],["Traffic","Organic visits vs last month","Growing",35,"seo_traffic"],["Timely delivery","Share of tasks delivered by the due date","90%",30,"ontime"]],
   "Website":[["Timely delivery","Share of tasks delivered by the due date","90%",40,"ontime"],["Quality","Bugs reported after go-live","0 critical",30,"revisions"],["Output","Website tasks delivered","As planned",30,"delivered"]],
@@ -1893,6 +1894,7 @@ function autoData(key,n,m){
   const prev=addDays(m+"-01",-1).slice(0,7),t=todayISO();
   const fmtChg=(v,unit)=>v==null?{v:"No data yet",n:null}:{v:(v>0?"+":"")+v+"%"+(unit?" "+unit:""),n:v};
   if(key==="posts_live"){const cs=brandsAs(n,"am"),ps=S.posts.filter(p=>cs.includes(p.client)&&String(p.date||"").slice(0,7)===m&&p.date<=t);if(!ps.length)return{v:"No posts due yet",n:null};const live=ps.filter(isDelivered).length,x=Math.round(live/ps.length*100);return{v:`${x}% (${live}/${ps.length})`,n:x}}
+  if(key==="mou_delivery"){let got=0,need=0;for(const cn of brandsAs(n,"am")){const c=S.clients.find(x=>x.name===cn);if(!c)continue;const d=mouDelivery(c,m);if(!d.mou)continue;need+=d.mou;got+=Math.min(d.pub,d.mou)}if(!need)return{v:"No scope set",n:null};const x=Math.round(got/need*100);return{v:`${x}% (${got}/${need})`,n:x}}
   if(key==="reports"){const rl=person(n)?.dept==="SEO"?"seo":person(n)?.dept==="Performance Marketing"?"pm":"am",cs=brandsAs(n,rl);if(!cs.length)return{v:"No brands",n:null};const F={am:["followers","er","notes"],pm:["spend","results","revenue"],seo:["kw","sessions"]}[rl];const done=cs.filter(c=>S.reports.some(r=>r.client===c&&r.month===m&&F.some(f=>r[f]!=null&&r[f]!==""))).length,x=Math.round(done/cs.length*100);return{v:`${x}% (${done}/${cs.length} brands)`,n:x}}
   if(key==="feedback"){const cs=brandsAs(n,"am"),fs=(S.feedback||[]).filter(f=>cs.includes(f.client)&&String(f.createdAt||"").slice(0,7)===m);if(!fs.length)return{v:"No client notes",n:null};const ok=fs.filter(f=>f.repliedAt&&(new Date(f.repliedAt)-new Date(f.createdAt))<=864e5).length,x=Math.round(ok/fs.length*100);return{v:`${x}% (${ok}/${fs.length})`,n:x}}
   if(key==="seo_kw"||key==="seo_traffic"){const cs=brandsAs(n,"seo"),f=key==="seo_kw"?"kw":"sessions";return fmtChg(pctChg(sumRep(cs,m,f),sumRep(cs,prev,f)))}
@@ -2331,6 +2333,41 @@ async function saveMou(btn,del){
   const {data,error}=await sb.from("client_mous").upsert(row).select();btn.disabled=false;
   if(error){toast(errMsg(error,"Couldn't save the MOU link"));return}
   S.mous=[...(S.mous||[]).filter(x=>x.client!==c),...(data||[row])];closeDrawer();toast("MOU link saved");renderView();
+}
+/* ===== On paper vs actual billing: CEO, Finance and the Operations Manager position only ===== */
+const canSeeRevenue=()=>S.me===S.realMe&&!S.isClient&&(role()==="ceo"||role()==="finance"||(person(S.me)?.role==="ops"&&/^\s*operations manager/i.test(person(S.me)?.position||"")));
+let feesLoading=false;
+async function loadFees(){if(!sb||feesLoading||!canSeeRevenue())return;feesLoading=true;const {data,error}=await sb.from("client_fees").select("*");feesLoading=false;S.fees=error?[]:(data||[]);S.feesLoaded=true;if(S.tab==="revenue"&&!S.drawer)renderView()}
+const inr0=v=>v==null||isNaN(v)?"—":"₹"+Math.round(v).toLocaleString("en-IN");
+// delivery vs MOU for one brand and cycle: posts live with link vs the monthly scope
+function mouDelivery(c,m){const sc=c.scope||{},mou=SCOPE_TYPES.reduce((a,k)=>a+(+sc[k]||0),0);const pub=S.posts.filter(p=>p.client===c.name&&inCycle(c.name,m,p.date)&&isDelivered(p)).length;return{mou,pub,pct:mou?Math.min(100,Math.round(pub/mou*100)):null}}
+function vRevenue(){
+  if(!canSeeRevenue())return`<div class="empty">Only the CEO, Finance and the Operations Manager can see this.</div>`;
+  if(!S.feesLoaded){loadFees();return`<div class="empty">Loading…</div>`}
+  const t=todayISO(),cm=t.slice(0,7),months=[addDays(cm+"-01",-62).slice(0,7),addDays(cm+"-01",-31).slice(0,7),cm];
+  const m=months.includes(S.revMonth)?S.revMonth:addDays(cm+"-01",-1).slice(0,7);
+  const fee=c=>{const f=(S.fees||[]).find(x=>x.client===c);return f?+f.monthly_fee:null};
+  const rows=S.clients.filter(c=>(c.status||"Active")==="Active"||(S.bills||[]).some(b=>b.client===c.name&&b.month===m)).map(c=>{
+    const bs=(S.bills||[]).filter(b=>b.client===c.name&&b.month===m),billed=bs.reduce((a,b)=>a+(+b.amount||0),0),paid=bs.length&&bs.every(b=>b.status==="Paid");
+    const onp=fee(c.name),gap=onp==null?null:onp-billed,d=mouDelivery(c,m);
+    const reason=onp==null?["Add the MOU fee",""]:gap<=0?["Billed in full","ok"]:!bs.length?(d.pct!=null&&d.pct<100?["Not billed · delivery short","bad"]:["Not billed yet","warn"]):d.pct!=null&&d.pct<100?["Billed less · delivery short","bad"]:["Billed less","warn"];
+    return{c,onp,billed,gap,d,reason,paid,bs}}).sort((a,b)=>((b.gap||0)-(a.gap||0))||a.c.name.localeCompare(b.c.name));
+  const tot=k=>rows.reduce((a,r)=>a+(+r[k]||0),0);
+  const shortGap=rows.filter(r=>r.gap>0&&r.d.pct!=null&&r.d.pct<100).reduce((a,r)=>a+r.gap,0);
+  const missing=rows.filter(r=>r.onp==null).length;
+  return`<div class="head"><div><div class="eyebrow">🔒 CEO · Finance · Operations Manager</div><h1>On paper vs actual billing</h1><p>What each brand should bill as per its MOU, what was actually billed (PIs) for the cycle, and why there's a gap. Delivery vs MOU shows whether the gap comes from short delivery; that part also counts in the Account Manager's KRA.</p></div>
+  <div class="filters"><label for="rev-month" class="muted">Cycle</label><select id="rev-month">${months.map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select></div></div>
+  <div class="kpis"><div class="kpi"><b>${inr0(tot("onp"))}</b><span>On paper (MOU)</span></div><div class="kpi ok"><b>${inr0(tot("billed"))}</b><span>Actually billed</span></div><div class="kpi ${tot("onp")-tot("billed")>0?"bad":"ok"}"><b>${inr0(Math.max(0,rows.reduce((a,r)=>a+Math.max(0,r.gap||0),0)))}</b><span>Gap</span></div><div class="kpi ${shortGap?"bad":""}"><b>${inr0(shortGap)}</b><span>Gap where delivery was short</span></div></div>
+  ${missing?`<div class="notice warn">${missing} brand${missing>1?"s have":" has"} no MOU fee yet. Type the monthly amount (before GST) in the On paper column.</div>`:""}
+  <section class="panel"><div class="scroll"><table><thead><tr><th>Brand</th><th>Account Manager</th><th class="num">On paper / month</th><th class="num">Billed (PI)</th><th class="num">Gap</th><th>Delivery vs MOU</th><th>Why</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td><b style="font-weight:600">${esc(r.c.name)}</b>${mouChip(r.c.name)}</td><td>${esc(r.c.am||"—")}</td>
+   <td class="num"><input class="fee-in" data-fee="${esc(r.c.name)}" type="number" min="0" step="500" value="${r.onp==null?"":r.onp}" placeholder="Add" style="width:110px;text-align:right" aria-label="On paper monthly fee for ${esc(r.c.name)}"></td>
+   <td class="num">${r.bs.length?inr0(r.billed)+(r.paid?` <span class="chip ok" style="font-size:10px">Paid</span>`:""):`<span class="muted">No PI</span>`}</td>
+   <td class="num"><b class="${r.gap>0?"bad":""}">${r.gap==null?"—":r.gap>0?inr0(r.gap):"—"}</b></td>
+   <td>${r.d.mou?`${r.d.pub}/${r.d.mou} · <b class="${r.d.pct<100?"bad":""}">${r.d.pct}%</b>`:`<span class="muted">No scope set</span>`}</td>
+   <td><span class="chip ${r.reason[1]}">${esc(r.reason[0])}</span></td></tr>`).join("")}
+  </tbody></table></div></section>
+  <div class="notice" style="font-size:13px"><b>How to read it:</b> On paper is the monthly fee from the MOU (before GST). Billed is the total of PIs raised for this cycle in Bills. Delivery vs MOU counts posts live with a link against the brand's monthly scope (Clients &amp; teams → Monthly scope). Short delivery also lowers the Account Manager's KRA "MOU scope delivered".</div>`;
 }
 /* ===== Client notes & feedback ===== */
 const fbOpen=()=>(S.feedback||[]).filter(f=>f.status==="Open");
@@ -4458,6 +4495,10 @@ document.addEventListener("change",async e=>{
   if(el.id==="f-follow"){S.follow=el.value;render();return}
   if(el.id==="f-mapclient"){S.mapClient=el.value;render();return}
   if(el.id==="previewAs"&&el.value){setMe(el.value);return}
+  if(el.id==="rev-month"){S.revMonth=el.value;renderView();return}
+  if(el.dataset&&el.dataset.fee!==undefined){const c=el.dataset.fee,v=el.value.trim();if(v===""){sb.from("client_fees").delete().eq("client",c).then(({error})=>{if(error){toast(errMsg(error,"Couldn't save"));return}S.fees=(S.fees||[]).filter(x=>x.client!==c);toast("Removed");renderView()});return}
+    const n=+v;if(!(n>=0)){toast("Type the monthly amount in rupees");return}
+    sb.from("client_fees").upsert({client:c,monthly_fee:n}).select().then(({data,error})=>{if(error){toast(errMsg(error,"Couldn't save the fee"));return}S.fees=[...(S.fees||[]).filter(x=>x.client!==c),...(data||[{client:c,monthly_fee:n}])];toast(`${c}: ₹${n.toLocaleString("en-IN")} a month saved`);renderView()});return}
   if(el.id==="hx-from"){S.hoFrom=el.value;renderView();return}
   if(el.id==="v-client"){S.vaultF={...(S.vaultF||{}),client:el.value};renderView();return}
   if(el.id==="n-client"||el.id==="n-dept"){if(role()!=="employee")suggestOwner();return}
