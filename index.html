@@ -781,6 +781,7 @@ function healFromError(err){
   $("#view").innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>This screen didn't load</h1><p>Your work is saved. Press reload. If it keeps happening, tell the CEO which tab you were on.</p></div><button class="btn primary" onclick="location.reload()">Reload</button></div>`;
 }
 function stopData(){
+  S.mous=[];S.mousLoaded=false;
   S.vaultKey=null;S.vaultPlain={};S.vaultLoaded=false;S.vaultItems=[];S.vaultAccess=[];S.vaultLog=[];S.vaultMeta=null;
   started=false;db=null;clearCaches();clearTimeout(liveTimer);liveRetry=0;clearInterval(portalTimer);S.isClient=false;S.portal=null;S.portalPreview=null;
   if(channel&&sb){sb.removeChannel(channel);channel=null}
@@ -1454,7 +1455,7 @@ function vDelivery(){
   <div class="kpis"><div class="kpi"><b>${rows.filter(r=>r.done||r.pub).length}</b><span>Clients with delivery this month</span></div><div class="kpi ok"><b>${ver}</b><span>Approved by Operations</span></div><div class="kpi ${ready.length?"warn":""}"><b>${ready.length}</b><span>Waiting for the bill</span></div><div class="kpi ok"><b>${inv}</b><span>Invoice raised</span></div><div class="kpi ${rows.some(r=>r.waiting)?"info":""}"><b>${rows.reduce((a,r)=>a+r.waiting,0)}</b><span>Items waiting on clients</span></div></div>
   ${fin&&ready.length?`<section class="panel" style="border-color:var(--warn)"><header><h2>💰 Ready to bill</h2><span class="muted">${ready.length} brand${ready.length>1?"s":""} approved by Operations, waiting for the PI</span></header><div class="items">${ready.sort((a,b)=>String(a.chk.billRequestedAt).localeCompare(b.chk.billRequestedAt)).map(r=>`<div class="item br-row"><span class="t">${esc(r.c.name)} · cycle ${esc(cycleDates(r.c.name,m))}</span><span class="br-acts">${can?`<button class="btn sm primary" data-billfor="${esc(r.c.name)}|${m}">Add PI</button>`:""}<button class="btn sm ghost" data-delivery="${esc(r.c.name)}">Details</button></span><span class="meta">Approved by ${esc(r.chk.approvedBy||"Operations")} ${esc(ago(r.chk.billRequestedAt))} · ${r.done} tasks delivered · ${r.pub}/${r.planned} posts live${r.chk.approvalNote?` · <b>Note:</b> ${esc(r.chk.approvalNote)}`:""}</span></div>`).join("")}</div></section>`:""}
   <section class="panel access"><header><h2>Brands</h2><span class="muted">${ver} of ${rows.length} approved · ${inv} invoiced</span></header><div class="scroll"><table><thead><tr><th>Client</th><th>Account Manager</th><th class="n">Tasks delivered</th><th class="n">Posts delivered vs MOU</th><th class="n">Waiting on client</th><th class="n">Overdue</th><th class="n">Ad spend</th><th>Delivery approved (Operations)</th><th>Invoiced</th><th>Invoice no.</th><th></th></tr></thead><tbody>
-  ${rows.map(r=>`<tr><td><b style="font-weight:600">${esc(r.c.name)}</b><div class="muted" style="font-size:11.5px">Cycle ${esc(cycleDates(r.c.name,m))}</div>${r.chk.notes?`<div class="muted" style="font-size:12px">${esc(r.chk.notes)}</div>`:""}</td><td>${esc(r.c.am||"—")}</td><td class="n">${r.chk.invoiced?`<b>0</b> <span class="muted" style="font-size:11px">to bill · ${r.done} billed</span>`:`<b>${r.done}</b>`}</td><td class="n">${r.chk.invoiced?`<b>0</b> <span class="muted" style="font-size:11px" title="Invoiced${r.chk.invoiceNo?" ("+esc(r.chk.invoiceNo)+")":""}; the next cycle starts from zero">to bill · ${r.pub}/${r.mou||r.planned} billed${r.chk.invoiceNo?" · "+esc(r.chk.invoiceNo):""}</span>`:`${r.pub} / ${r.mou||r.planned}${r.mou?` <span class="muted" style="font-size:11px">MOU</span>`:""}${r.mou&&r.pub>=r.mou?` <span class="chip ok">Met</span>`:""}`}</td><td class="n">${r.waiting?`<span class="chip info">${r.waiting}</span>`:0}</td><td class="n">${r.overdue?`<span style="color:var(--bad);font-weight:700">${r.overdue}</span>`:0}</td><td class="n">${inr(r.spend)}</td><td>${approvalCell(r,m,canAp)}</td><td>${box(r,"invoiced","Invoiced")}</td><td><input data-chk="invoice_no" data-cname="${esc(r.c.name)}" value="${esc(r.chk.invoiceNo||"")}" placeholder="e.g. AB/26-27/112" ${can?"":"disabled"} style="min-width:140px"></td><td><button class="btn sm" data-delivery="${esc(r.c.name)}">Details</button></td></tr>`).join("")}
+  ${rows.map(r=>`<tr><td><b style="font-weight:600">${esc(r.c.name)}</b><div class="muted" style="font-size:11.5px">Cycle ${esc(cycleDates(r.c.name,m))}</div>${mouChip(r.c.name)}${r.chk.notes?`<div class="muted" style="font-size:12px">${esc(r.chk.notes)}</div>`:""}</td><td>${esc(r.c.am||"—")}</td><td class="n">${r.chk.invoiced?`<b>0</b> <span class="muted" style="font-size:11px">to bill · ${r.done} billed</span>`:`<b>${r.done}</b>`}</td><td class="n">${r.chk.invoiced?`<b>0</b> <span class="muted" style="font-size:11px" title="Invoiced${r.chk.invoiceNo?" ("+esc(r.chk.invoiceNo)+")":""}; the next cycle starts from zero">to bill · ${r.pub}/${r.mou||r.planned} billed${r.chk.invoiceNo?" · "+esc(r.chk.invoiceNo):""}</span>`:`${r.pub} / ${r.mou||r.planned}${r.mou?` <span class="muted" style="font-size:11px">MOU</span>`:""}${r.mou&&r.pub>=r.mou?` <span class="chip ok">Met</span>`:""}`}</td><td class="n">${r.waiting?`<span class="chip info">${r.waiting}</span>`:0}</td><td class="n">${r.overdue?`<span style="color:var(--bad);font-weight:700">${r.overdue}</span>`:0}</td><td class="n">${inr(r.spend)}</td><td>${approvalCell(r,m,canAp)}</td><td>${box(r,"invoiced","Invoiced")}</td><td><input data-chk="invoice_no" data-cname="${esc(r.c.name)}" value="${esc(r.chk.invoiceNo||"")}" placeholder="e.g. AB/26-27/112" ${can?"":"disabled"} style="min-width:140px"></td><td><button class="btn sm" data-delivery="${esc(r.c.name)}">Details</button></td></tr>`).join("")}
   </tbody></table></div></section>
   ${r0Note()}`;
 }
@@ -2290,6 +2291,39 @@ async function autoSave(btn){
     if(error){btn.disabled=false;toast(errMsg(error,"Couldn't save"));return}
   }
   btn.disabled=false;closeDrawer();toast("Saved. HQ checks these accounts every 30 minutes.");await loadSocials(true);
+}
+/* ===== MOU link per brand: CEO, Operations and Finance only (database-protected) ===== */
+let mouLoading=false;
+async function loadMous(){if(!sb||mouLoading||!canSeeBills()||S.me!==S.realMe)return;mouLoading=true;const {data,error}=await sb.from("client_mous").select("*");mouLoading=false;S.mous=error?[]:(data||[]);S.mousLoaded=true;if(["delivery","bills"].includes(S.tab)&&!S.drawer)renderView()}
+const mouOf=c=>(S.mous||[]).find(x=>x.client===c);
+function mouChip(c){
+  if(!canSeeBills()||S.me!==S.realMe)return"";
+  if(!S.mousLoaded){loadMous();return""}
+  const m=mouOf(c);
+  return m?`<div style="margin-top:3px;display:flex;gap:6px;align-items:center"><a class="chip ok" style="font-size:11px;text-decoration:none" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" title="${esc(m.label||"MOU")}">📄 MOU</a><button class="linkbtn" style="font-size:11px" data-mouedit="${esc(c)}">edit</button></div>`
+   :`<div style="margin-top:3px"><button class="linkbtn" style="font-size:11px" data-mouedit="${esc(c)}">+ Add MOU link</button></div>`;
+}
+function openMou(c){
+  const m=mouOf(c);S.drawer={kind:"mou",client:c};
+  $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dmo" style="width:min(480px,100%)">
+  <header><div><div class="eyebrow">MOU · CEO, Operations and Finance only</div><h2 id="dmo" style="margin-top:4px">${esc(c)}</h2><div class="muted">Account Managers and everyone else can't see this link.</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
+  <div class="content"><div class="form">
+    <div class="field full"><label for="mo-url">Signed MOU link (Google Drive)</label><input id="mo-url" type="url" value="${esc(m?.url||"")}" placeholder="https://drive.google.com/…"></div>
+    <div class="field"><label for="mo-date">Signed on</label><input id="mo-date" type="date" value="${esc(m?.signed_on||"")}"></div>
+    <div class="field"><label for="mo-label">Note (optional)</label><input id="mo-label" maxlength="120" value="${esc(m?.label||"")}" placeholder="e.g. Content + performance marketing"></div>
+  </div><p class="muted" style="font-size:12px">Keep the file in a Drive folder shared only with these people too: HQ hides the link, Drive controls who can open the file.</p></div>
+  <footer>${m?`<button class="btn" data-moudel="1" style="margin-right:auto;color:var(--bad)">Remove</button>`:""}<button class="btn" data-close="1">Cancel</button><button class="btn primary" data-mousave="1">Save</button></footer></aside>`;
+  $("#mo-url").focus();
+}
+async function saveMou(btn,del){
+  const c=S.drawer?.client;if(!c)return;btn.disabled=true;
+  if(del){const {error}=await sb.from("client_mous").delete().eq("client",c);btn.disabled=false;if(error){toast(errMsg(error,"Couldn't remove"));return}S.mous=(S.mous||[]).filter(x=>x.client!==c);closeDrawer();toast("MOU link removed");renderView();return}
+  const url=$("#mo-url").value.trim();if(!/^https?:\/\/\S+\.\S+/i.test(url)){btn.disabled=false;toast("Paste the full link, starting with https://");$("#mo-url").focus();return}
+  if(hasMedia(url)){btn.disabled=false;toast("Paste a Drive link to the MOU, not a file");return}
+  const row={client:c,url,signed_on:$("#mo-date").value||null,label:$("#mo-label").value.trim()||null};
+  const {data,error}=await sb.from("client_mous").upsert(row).select();btn.disabled=false;
+  if(error){toast(errMsg(error,"Couldn't save the MOU link"));return}
+  S.mous=[...(S.mous||[]).filter(x=>x.client!==c),...(data||[row])];closeDrawer();toast("MOU link saved");renderView();
 }
 /* ===== Client notes & feedback ===== */
 const fbOpen=()=>(S.feedback||[]).filter(f=>f.status==="Open");
@@ -3324,7 +3358,7 @@ function vBills(){
   return`<div class="head"><div><div class="eyebrow">${role()==="finance"?"Finance":"Bills"} · seen only by CEO, Finance, Operations and each client</div><h1>Client bills</h1><p>Add the PI for each client every month as a Drive link. When the client pays, ${role()==="finance"?"mark it Paid and add the tax invoice":"Finance marks it Paid"}. Clients see their own bills in their portal once the CEO switches Bills on.</p></div>
   <div class="filters"><select id="bill-month" aria-label="Month"><option value="all" ${m==="all"?"selected":""}>All months</option>${months.map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select><select id="bill-status" aria-label="Status"><option value="">Paid and unpaid</option><option ${S.billStatus==="Unpaid"?"selected":""}>Unpaid</option><option ${S.billStatus==="Paid"?"selected":""}>Paid</option></select>${canEditBills()?`<button class="btn primary" data-newbill="1">Add PI</button>`:""}</div></div>
   <div class="kpis"><div class="kpi"><b>${inr(sum(inM))}</b><span>Billed${m==="all"?"":" in "+monthName(m).split(" ")[0]}</span></div><div class="kpi ok"><b>${inr(sum(paid))}</b><span>Paid (${paid.length})</span></div><div class="kpi ${unpaid.length?"bad":""}"><b>${inr(sum(unpaid))}</b><span>Outstanding (${unpaid.length})</span></div>${m==="all"?"":`<div class="kpi ${clientsNoBill.length?"warn":""}"><b>${clientsNoBill.length}</b><span>Active clients with no PI yet</span></div>`}</div>
-  <section class="panel"><header><h2>Bills</h2><span class="muted">${list.length}</span></header>${list.length?`<div class="scroll"><table><thead><tr><th>Client</th><th>Month</th><th>PI no.</th><th class="num">Amount</th><th>PI</th><th>Status</th><th>Paid on</th><th>Tax invoice</th><th></th></tr></thead><tbody>${list.map(b=>`<tr><td><b style="font-weight:600">${esc(b.client)}</b>${b.notes?`<div class="muted" style="font-size:12px">${esc(b.notes)}</div>`:""}</td><td>${esc(monthName(b.month))}</td><td class="mono">${esc(b.piNo||"—")}</td><td class="num">${inr(b.amount)}</td><td>${linkOut(b.piLink,"PI")}</td><td><span class="chip ${b.status==="Paid"?"ok":"bad"}">${esc(b.status)}</span></td><td class="num">${b.paidOn?fmtD(b.paidOn):"—"}</td><td>${b.invoiceLink?linkOut(b.invoiceLink,b.invoiceNo||"Invoice"):esc(b.invoiceNo||"—")}</td><td style="white-space:nowrap">${canEditBills()?`${b.status!=="Paid"?`<button class="btn sm primary" data-bill="${esc(b._id)}" data-billpay="1">Mark paid</button> `:""}<button class="btn sm" data-bill="${esc(b._id)}">Edit</button>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No bills here yet.${canEditBills()?" Press Add PI.":""}</div>`}</section>
+  <section class="panel"><header><h2>Bills</h2><span class="muted">${list.length}</span></header>${list.length?`<div class="scroll"><table><thead><tr><th>Client</th><th>Month</th><th>PI no.</th><th class="num">Amount</th><th>PI</th><th>Status</th><th>Paid on</th><th>Tax invoice</th><th></th></tr></thead><tbody>${list.map(b=>`<tr><td><b style="font-weight:600">${esc(b.client)}</b>${mouChip(b.client)}${b.notes?`<div class="muted" style="font-size:12px">${esc(b.notes)}</div>`:""}</td><td>${esc(monthName(b.month))}</td><td class="mono">${esc(b.piNo||"—")}</td><td class="num">${inr(b.amount)}</td><td>${linkOut(b.piLink,"PI")}</td><td><span class="chip ${b.status==="Paid"?"ok":"bad"}">${esc(b.status)}</span></td><td class="num">${b.paidOn?fmtD(b.paidOn):"—"}</td><td>${b.invoiceLink?linkOut(b.invoiceLink,b.invoiceNo||"Invoice"):esc(b.invoiceNo||"—")}</td><td style="white-space:nowrap">${canEditBills()?`${b.status!=="Paid"?`<button class="btn sm primary" data-bill="${esc(b._id)}" data-billpay="1">Mark paid</button> `:""}<button class="btn sm" data-bill="${esc(b._id)}">Edit</button>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No bills here yet.${canEditBills()?" Press Add PI.":""}</div>`}</section>
   ${clientsNoBill.length&&canEditBills()?`<section class="panel"><header><h2>No PI yet for ${esc(monthName(m))}</h2></header><div class="body filters">${clientsNoBill.map(c=>`<button class="btn sm" data-newbill="1" data-billclient="${esc(c.name)}">${esc(c.name)}</button>`).join("")}</div></section>`:""}`;
 }
 function openBill(id,opts={}){
@@ -4071,6 +4105,9 @@ document.addEventListener("click",async e=>{
   if(d.whoami){if(S.me!==S.realMe){setMe(S.realMe);S.tab="access";render()}else openAccount();return}
   if(d.endpreview){if(S.portalPreview){S.portalPreview=null;S.portal=null;clearInterval(portalTimer)}closeDrawer();setMe(S.realMe);S.tab=null;render();return}
   if(d.viewas){openViewAs();return}
+  if(d.mouedit){openMou(d.mouedit);return}
+  if(d.mousave){saveMou(b,false);return}
+  if(d.moudel){if(confirm("Remove this MOU link?"))saveMou(b,true);return}
   if(d.vlock){vaultLock("Vault locked");return}
   if(d.vadd){openVaultItem(null);return}
   if(d.vedit){openVaultItem(d.vedit);return}
