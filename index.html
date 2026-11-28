@@ -597,7 +597,7 @@ const isShootTask=t=>t.dept==="Production"||t.type==="Shoot";
 function splitPeople(){S.team=S.allPeople.filter(p=>p.active!==false);S.former=S.allPeople.filter(p=>p.active===false&&p.role!=="client")}
 function setSync(text,live){const el=$("#sync");el.className="sync"+(live?" live":"");el.querySelector("span").textContent=text}
 const CFG=window.ABHQ_CONFIG||{};
-const TABLES=["people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback"];
+const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback"];
 const camel=k=>k.replace(/_([a-z0-9])/g,(m,c)=>c.toUpperCase());
 const snakeK=k=>k.replace(/[A-Z]/g,m=>"_"+m.toLowerCase());
 function fromRow(r){const o={};for(const k in r){if(r[k]!==null)o[camel(k)]=r[k]}o._id=r.id;return o}
@@ -659,6 +659,7 @@ async function loadTable(t){
   if(t==="kras")q=q.gte("period",ws.slice(0,7));
   if(t==="workdays")q=q.gte("day",ws);
   if(t==="work_updates")q=q.gte("day",ws);
+  if(t==="official_attendance")q=q.gte("day",ws);
   let data,error;try{({data,error}=await q)}catch(e){error=e}
   if(error){console.warn(t,error);if(t==="kra_reviews"){S.kraReviews=[];return true}
     if(t==="client_forms"){S.forms=[];return true}
@@ -666,6 +667,7 @@ async function loadTable(t){
     if(t==="client_team"){S.clientTeam=[];return true}
     if(t==="offices"){S.offices=[];return true}
     if(t==="work_updates"){S.workUpdates=[];return true}
+    if(t==="official_attendance"){S.official=[];return true}
     if(t==="app_settings"){S.appSettings=[];return true}
     if(t==="sops"){S.sops=[];return true}
     if(t==="notes"){S.notes=[];return true}
@@ -691,6 +693,7 @@ async function loadTable(t){
   else if(t==="client_team")S.clientTeam=rows;
   else if(t==="offices")S.offices=rows;
   else if(t==="work_updates")S.workUpdates=rows;
+  else if(t==="official_attendance")S.official=rows;
   else if(t==="app_settings")S.appSettings=rows;
   else if(t==="sops")S.sops=rows;
   else if(t==="notes")S.notes=rows;
@@ -1875,6 +1878,8 @@ const KRA_TEMPLATES={
   "Website":[["Timely delivery","Share of tasks delivered by the due date","90%",40,"ontime"],["Quality","Bugs reported after go-live","0 critical",30,"revisions"],["Output","Website tasks delivered","As planned",30,"delivered"]],
   "Production":[["Shoots on schedule","Shoots done on the planned date","95%",40,"ontime"],["Raw files handed over","Files on Drive within 24 hours","100%",30,""],["Shoot planning","Shoot plan shared 3 days ahead","100%",30,""]],
   "Business Development":[["New business","New clients won in the month","2",40,"bd_wins"],["Pipeline","Value of open deals","₹3,00,000",30,"bd_pipeline"],["Follow-ups","Follow-ups done on time","90%",30,""]],
+  "Operations":[["Delivery vs MOU","MOU scope delivered for the brands I run","100%",30,"mou_delivery"],["Client delivery","Brand posts live with link on the planned date","95%",20,"posts_live"],["On-time delivery","Tasks delivered by the due date","90%",25,"ontime"],["Client satisfaction","Client notes answered within 1 day","100%",25,"feedback"]],
+  "Influencer Marketing":[["Campaign delivery","Influencer tasks delivered by the due date","90%",40,"ontime"],["Output","Influencer tasks delivered in the month","As planned",30,"delivered"],["Quality","Work sent back for changes","2 or fewer",30,"sentback"]],
   "_":[["Timely delivery","Share of tasks delivered by the due date","90%",40,"ontime"],["Quality","Work sent back for changes","2 or fewer",30,"sentback"],["Ownership","Tasks updated on HQ the same day","Always",30,""]]
 };
 function kraTemplate(dept){const base=(KRA_TEMPLATES[dept]||KRA_TEMPLATES._).map(x=>x.slice());const i=base.reduce((bi,x,j)=>x[3]>base[bi][3]?j:bi,0);base[i][3]-=10;base.push(["Work discipline","Logged in to HQ on time (by the office day start)","95%",10,"discipline"]);return base}
@@ -2080,6 +2085,10 @@ const istTime=(ts,n)=>{if(!ts)return"—";const tz=n?tzOf(n):VIEWER_TZ;const t=n
 const istTimeText=(ts,n)=>istTime(ts,n).replace(/<[^>]+>/g,"");
 const istHM=(ts,n)=>ts?new Date(ts).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:n?tzOf(n):"Asia/Kolkata"}):"";
 const isLate=w=>!!w?.startAt&&istHM(w.startAt,w.person)>lateLimitOf(w.person);
+// official punch-in / punch-out synced from Atraski People (the HR app)
+const offOf=(n,d)=>(S.official||[]).find(o=>o.person===n&&String(o.day).slice(0,10)===d);
+const offLate=o=>!!o?.firstIn&&istHM(o.firstIn,o.person)>lateLimitOf(o.person);
+const offChip=o=>!o?`<span class="muted">—</span>`:`${o.firstIn?istTime(o.firstIn,o.person):"—"}–${o.lastOut?istTime(o.lastOut,o.person):`<span class="chip ok" style="font-size:10px">In</span>`}${o.mode==="wfh"?` <span class="chip" style="font-size:10px">WFH</span>`:""}${offLate(o)?` <span class="chip warn" style="font-size:10px">Late punch</span>`:""}`;
 const localToday=n=>{try{return new Date().toLocaleDateString("en-CA",{timeZone:tzOf(n)})}catch(e){return todayISO()}};
 const hoursOf=w=>{const e=w?.lastSeenAt||w?.endAt;return w?.startAt&&e?Math.max(0,(new Date(e)-new Date(w.startAt))/3600e3):null};
 const lastActive=w=>{if(!w?.lastSeenAt)return"—";const mins=(Date.now()-new Date(w.lastSeenAt))/60e3;return mins<10?`<span class="chip ok">Active now</span>`:istTime(w.lastSeenAt,w.person)};
@@ -3086,7 +3095,9 @@ function dayStats(n,m){
   const t=todayISO(),first=[m+"-01",TRACK_FROM].sort().pop(),last=addDays(addDays(m+"-01",32).slice(0,7)+"-01",-1),to=last<t?last:t;
   let work=0;for(let d=first;d<=to;d=addDays(d,1)){if(new Date(d+"T00:00:00").getDay()===0)continue;if(S.leaves.some(l=>l.person===n&&l.fromDate<=d&&l.toDate>=d))continue;work++}
   const ds=S.workdays.filter(w=>w.person===n&&String(w.day).slice(0,7)===m&&w.startAt);
-  const onTime=ds.filter(w=>!isLate(w)).length,updates=ds.filter(w=>w.summary).length,hrs=ds.map(hoursOf).filter(x=>x!=null);
+  // on time: the official punch from Atraski People when there is one, otherwise the first HQ login
+  const offs=(S.official||[]).filter(o=>o.person===n&&String(o.day).slice(0,7)===m&&o.firstIn),offDays=new Set(offs.map(o=>String(o.day).slice(0,10)));
+  const onTime=offs.filter(o=>!offLate(o)).length+ds.filter(w=>!offDays.has(String(w.day).slice(0,10))&&!isLate(w)).length,updates=ds.filter(w=>w.summary).length,hrs=ds.map(hoursOf).filter(x=>x!=null);
   const pct=(a,b)=>b?Math.round(a/b*100):null;
   const punctuality=pct(onTime,work),dayupdates=pct(updates,work);
   const ci=ds.map(checkinsOf).filter(Boolean),ciExp=ci.reduce((a,c)=>a+c.exp,0),ciOk=ci.reduce((a,c)=>a+c.ok,0),checkins=pct(ciOk,ciExp);
@@ -3206,7 +3217,7 @@ function vAttendance(){
   const t=todayISO(),mode=S.attMode||"today",m=S.attMonth||t.slice(0,7);
   const offices=[...new Set(S.team.map(p=>p.office).filter(Boolean))].sort();
   let ppl=attendancePeople().filter(p=>!S.attOffice||p.office===S.attOffice).sort((a,b)=>(a.dept||"").localeCompare(b.dept||"")||a.name.localeCompare(b.name));
-  const head=`<div class="head"><div><div class="eyebrow">Working time inside HQ · not official attendance</div><h1>Active hours</h1><p>Official attendance stays in greytHR. This page shows when each person first logged in to HQ each day and when they were last active in it (checked every 5 minutes while HQ is in use), so you can see real working time in the tool. Times follow each person's own time zone; "late login" means after their office's day start.</p></div>
+  const head=`<div class="head"><div><div class="eyebrow">Official punch from Atraski People · working time inside HQ</div><h1>Active hours</h1><p>The official punch-in and punch-out come from Atraski People (synced at 9:15 AM and 7:45 PM). Next to it, HQ shows working time inside HQ. This page shows when each person first logged in to HQ each day and when they were last active in it (checked every 5 minutes while HQ is in use), so you can see real working time in the tool. Times follow each person's own time zone; "late login" means after their office's day start.</p></div>
   <div class="filters"><div class="seg" role="group" aria-label="View"><button data-attmode="today" aria-pressed="${mode==="today"}">Today</button><button data-attmode="month" aria-pressed="${mode==="month"}">Month</button></div>
   ${mode==="month"?`<select id="att-month" aria-label="Month">${[addDays(t.slice(0,7)+"-01",-1).slice(0,7),t.slice(0,7)].map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select>`:""}
   <select id="att-office" aria-label="Office"><option value="">All offices</option>${offices.map(o=>`<option ${o===S.attOffice?"selected":""}>${esc(o)}</option>`).join("")}</select></div></div>`;
@@ -3221,8 +3232,9 @@ function vAttendance(){
   const started=today.filter(x=>x.w?.startAt),late=started.filter(x=>isLate(x.w)),active=today.filter(x=>stillActive(x.w)),notYet=today.filter(x=>!x.w?.startAt&&!x.lv),onLeave=today.filter(x=>x.lv);
   const missedCi=started.filter(x=>(checkinsOf(x.w)?.missed||0)>0);
   return head+`<div class="kpis"><div class="kpi ok"><b>${started.length}</b><span>Logged in to HQ today</span></div><div class="kpi ${late.length?"warn":""}"><b>${late.length}</b><span>Late login to HQ</span></div><div class="kpi ok"><b>${active.length}</b><span>Active in HQ right now</span></div><div class="kpi ${notYet.length?"bad":""}"><b>${notYet.length}</b><span>Not in HQ yet</span></div><div class="kpi"><b>${onLeave.length}</b><span>On leave</span></div>${checkinHours()?`<div class="kpi ${missedCi.length?"bad":"ok"}"><b>${missedCi.length}</b><span>Missed a work check-in</span></div>`:""}</div>
-  <section class="panel"><header><h2>Today</h2><span class="muted">Click a person to see their last two weeks</span></header><div class="scroll"><table><thead><tr><th>Name</th><th>Status</th><th>First login</th><th>Last active</th><th class="num">Hours in HQ</th>${checkinHours()?`<th class="num">Work check-ins<div class="muted" style="font-weight:400;font-size:11px">done / due (every ${checkinHours()===1?"hour":"2 h"})</div></th>`:""}</tr></thead><tbody>
+  <section class="panel"><header><h2>Today</h2><span class="muted">Click a person to see their last two weeks</span></header><div class="scroll"><table><thead><tr><th>Name</th><th>Status</th><th>Official punch</th><th>First login</th><th>Last active</th><th class="num">Hours in HQ</th>${checkinHours()?`<th class="num">Work check-ins<div class="muted" style="font-weight:400;font-size:11px">done / due (every ${checkinHours()===1?"hour":"2 h"})</div></th>`:""}</tr></thead><tbody>
   ${today.sort((a,b)=>(a.w?.startAt?1:0)-(b.w?.startAt?1:0)||a.p.name.localeCompare(b.p.name)).map(({p,w,lv})=>`<tr class="click" data-workday="${esc(p.name)}"><td><b style="font-weight:600">${esc(p.name)}</b><div class="muted" style="font-size:12px">${esc(p.dept||"")} · ${esc(p.office||"")}${tzShort(tzOf(p.name))!==tzShort("Asia/Kolkata")?` · ${esc(tzShort(tzOf(p.name)))}`:""}</div></td><td>${presenceChip(p.name)}</td>
+    <td class="num">${offChip(offOf(p.name,localToday(p.name)))}</td>
     <td class="num">${w?.startAt?`${istTime(w.startAt,w.person)}${isLate(w)?` <span class="chip warn">Late login</span>`:""}`:lv?`<span class="chip">On leave</span>`:`<span class="chip bad">Not in HQ yet</span>`}</td>
     <td class="num">${!w?.startAt?"—":stillActive(w)?`<span class="chip ok">Still active</span> <span class="muted" style="font-size:11px">${istTime(punchOut(w),w.person)}</span>`:istTime(punchOut(w),w.person)}</td>
     <td class="num">${hoursOf(w)!=null?hoursOf(w).toFixed(1)+" h":"—"}</td>${checkinHours()?`<td class="num">${w?.startAt?checkinChip(w):"—"}</td>`:""}</tr>`).join("")}
