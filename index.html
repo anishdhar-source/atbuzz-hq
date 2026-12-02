@@ -612,6 +612,14 @@ main .wrap>.head:has(+ .kpis) h1{line-height:1.1}
 :root[data-theme="dark"] .trend .col path{fill:#2FAE6B}
 .trtable{border-top:1px solid var(--line)}
 .trtable summary{cursor:pointer;padding:12px 20px;font-size:12.5px;font-weight:600;color:var(--green)}
+
+/* share for approval */
+.share-box{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--surface)}
+.share-box textarea{width:100%;font:inherit;font-size:13px;line-height:1.45;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--sunk);color:var(--ink);resize:vertical}
+.share-box .notice{margin:0;font-size:12.5px}
+.share-box a.btn{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
+.mtask.flash{animation:flashcard 2.4s ease-out}
+@keyframes flashcard{0%,30%{box-shadow:0 0 0 4px var(--yellow)}100%{box-shadow:none}}
 /* sign-in: branded split screen */
 body:has(.authwrap) .top{display:none}
 .authwrap{position:fixed;inset:0;z-index:5;min-height:0;padding:0;display:grid;place-items:stretch;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:var(--bg);overflow:auto}
@@ -678,6 +686,9 @@ body:has(.authwrap) .top{display:none}
  document.addEventListener("click",e=>{if(!e.target.closest("[data-themetoggle]"))return;root.dataset.theme=isDark()?"light":"dark";try{localStorage.setItem("abhq-theme",root.dataset.theme)}catch(e){}paint()});
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
+/* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
+(()=>{try{const id=new URLSearchParams(location.search).get("post");if(id){sessionStorage.setItem("abhq-deeppost",id);history.replaceState(null,"",location.pathname+location.hash)}}catch(e){}})();
+const postLink=id=>`${APP_HOME}?post=${encodeURIComponent(id)}`;
 
 (() => {
 const STATUSES=["Requested","In progress","Internal review","Client approval","Done","Blocked","On hold"];
@@ -922,7 +933,7 @@ async function startData(){
   if(!meRow){S.authView="noaccess";S.live=true;setSync("No access",false);render();return}
   if(meRow.role==="client"){
     S.realMe=meRow.name;S.me=meRow.name;S.isClient=true;S.canWrite=true;S.isOwner=false;S.authView="app";S.live=true;S.tab=null;
-    await loadPortal();setSync("Live",true);startPortalRefresh();render();return;
+    await loadPortal();setSync("Live",true);startPortalRefresh();render();setTimeout(openDeepPost,800);return;
   }
   await Promise.all(TABLES.filter(t=>t!=="people").map(loadTable));
   S.realMe=meRow.name;S.isOwner=meRow.role==="ceo";
@@ -931,7 +942,7 @@ async function startData(){
   S.canWrite=S.me===S.realMe;
   S.tab=store("abhq.tab")||null;S.authView="app";S.live=true;setSync("Live",true);
   connectLive();
-  render();loadChat();maybeNudgeDay();loadVaultAccess();
+  render();loadChat();maybeNudgeDay();loadVaultAccess();setTimeout(openDeepPost,1800);
 }
 // Self-recovery: live updates reconnect on their own, and anything missed while offline is reloaded.
 let liveRetry=0,liveTimer=null,lastSync=Date.now();
@@ -1038,6 +1049,15 @@ function tabsForBase(){
 }
 const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt"};
 const navIcon=k=>NAV_ICON[k]?`<svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAV_ICON_P[NAV_ICON[k]]}"/></svg>`:"";
+function openDeepPost(tries=0){
+  if(document.querySelector(".wmodal")&&tries<200){setTimeout(()=>openDeepPost(tries+1),600);return}
+  let id=null;try{id=sessionStorage.getItem("abhq-deeppost")}catch(e){}if(!id)return;
+  try{sessionStorage.removeItem("abhq-deeppost")}catch(e){}
+  if(S.isClient){const P=S.portal;if(!P)return;const po=(P.posts||[]).find(x=>String(x.id)===id);S.tab="p-home";render();
+    setTimeout(()=>{const el=document.getElementById("pc-"+id);if(el){el.scrollIntoView({behavior:"smooth",block:"center"});el.classList.add("flash")}else if(po)toast(po.status==="Client approval"?"Scroll to Waiting for your approval":"This post isn't waiting for your approval any more");else toast("That post isn't in your portal")},250);return}
+  const po=S.posts.find(x=>x._id===id);if(!po){toast("That post isn't on your calendar");return}
+  if(tabsFor().some(t=>t[0]==="calendar")){S.tab="calendar";render()}openPost(id);
+}
 const NAV_FOOT=`<div class="navfoot" aria-hidden="true"><span>At Buzz is part of</span><img src="brand/atraski-india-white.png" alt="" width="132" height="30"></div>`;
 const NAV_GROUPS=[["Work",["overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","calendar","links","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","sop","vault","how"]],["More",null]];
 function tabCounts(){
@@ -4300,6 +4320,33 @@ function openTask(id,opts={}){
   if(opts.block&&$("#d-status")&&[...$("#d-status").options].some(o=>o.value==="Blocked"))$("#d-status").value="Blocked";
   (focusEl||$(".drawer .btn.ghost")).focus();
 }
+function approvalMsgs(p){
+  const when=fmtD(p.date)+(p.postTime?` at ${t12(p.postTime)}`:""),what=[p.platform,p.format].filter(Boolean).join(" "),cap=String(p.caption||"").trim().slice(0,140);
+  const media=p.media||"(add the Drive / Canva link first)",link=postLink(p._id);
+  const internal=`🟡 *Internal approval needed*\n*${p.client}* · ${what} · goes live ${when}${cap?`\n"${cap}"`:""}\n\n▶️ Creative: ${media}\n✅ Approve or send back in HQ: ${link}\n\nAM: ${p.am||"—"}${p.designer?` · Made by: ${p.designer}`:""}`;
+  const brand=`Hi team 👋\nYour ${what||"post"} for *${p.client}* is ready for review. It goes live ${when}.${cap?`\n"${cap}"`:""}\n\n▶️ Preview: ${media}\n✅ Approve, or tell us what to change: ${link}\n(Sign in with your work email. Your approval is saved with the post.)\n\n— ${first(p.am||"")||"Your"} · At Buzz`;
+  return{internal,brand};
+}
+function openShareApproval(id){
+  const p=S.posts.find(x=>x._id===id);if(!p)return;
+  S.drawer={kind:"share",id};const m=approvalMsgs(p);
+  const portalOn=!!S.clients.find(c=>c.name===p.client)?.portalOn;
+  const canMove=S.canWrite&&(role()==="ceo"||(role()==="manager"&&managerScope(S.me).posts.includes(p)));
+  const box=(key,title,sub,txt,warn)=>`<section class="share-box"><div><b>${title}</b><div class="muted" style="font-size:12.5px">${sub}</div></div>${warn||""}
+    <textarea id="share-${key}" readonly rows="8">${esc(txt)}</textarea>
+    <div class="filters"><button class="btn sm primary" data-sharecopy="${key}">Copy message</button><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener noreferrer">Open in WhatsApp ↗</a></div></section>`;
+  const brandWarn=!portalOn?`<div class="notice warn">${esc(p.client)}'s client portal is off, so the approve link won't work for them yet. Switch it on in <b>Client portal</b>, or ask them to approve in the chat and update the stage yourself.</div>`
+    :p.status!=="Client approval"?`<div class="notice warn">The brand can approve in the portal only once the post is at <b>Client approval</b> (now: ${esc(p.status)}).${canMove&&["Planned","In design","Internal review"].includes(p.status)?` <button class="btn sm" data-sharetoclient="${esc(p._id)}">Mark internally approved → send to brand</button>`:""}</div>`:"";
+  $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dsh">
+  <header><div><div class="eyebrow">Approvals by link · nothing is uploaded to HQ</div><h2 id="dsh" style="margin-top:4px">Share for approval</h2><div class="muted">${esc(p.client)} · ${esc(p.platform||"")} ${esc(p.format||"")} · goes live ${fmtD(p.date)}</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
+  <div class="content" style="display:flex;flex-direction:column;gap:18px">
+    ${p.media?"":`<div class="notice warn">No creative link yet. Add the Drive or Canva link to the post first, so people can open the video or design.</div>`}
+    ${box("internal","1 · Internal team group","For your At Buzz WhatsApp group. Reviewers open the creative, then approve in HQ.",m.internal,"")}
+    ${box("brand","2 · Brand's group","For the group with the brand. They open the preview, then press Approve or Request changes in their portal.",m.brand,brandWarn)}
+    <p class="muted" style="font-size:12.5px;margin:0">Drive files must be set to <b>Anyone with the link can view</b>, or shared with the brand's emails, or they'll see "Request access".</p>
+  </div>
+  <footer><button class="btn" data-backpost="${esc(p._id)}">‹ Back to post</button><span style="margin-right:auto"></span><button class="btn" data-close="1">Done</button></footer></aside>`;
+}
 function openPost(id){
   const p=S.posts.find(x=>x._id===id);if(!p)return;
   S.drawer={kind:"post",id};
@@ -4318,7 +4365,7 @@ function openPost(id){
   ${canMarkPosted(p)?`<div class="content" style="padding-top:0"><div class="section-title">${isDelivered(p)?"Posted · delivered":"Mark as posted"}</div>
     ${isDelivered(p)?`<div class="notice green">${p.detectedBy==="auto"?"🤖 Found automatically: posted":"Posted"} ${fmtD(p.postedAt||p.date)}${p.postedBy&&p.detectedBy!=="auto"?` by ${esc(p.postedBy)}`:""}: ${linkOut(p.url,"View post")}. Counted as delivered and shown in the client portal.</div>`:`<p class="muted" style="margin:0;font-size:13px">Once it's live, paste the post link. It counts as delivered and the client sees it in their portal.</p>`}
     <div class="form"><div class="field full"><label for="mp-url">Live post link</label><input id="mp-url" type="url" value="${esc(p.url||"")}" placeholder="https://www.instagram.com/p/…"></div><div class="field"><label for="mp-date">Posted on</label><input id="mp-date" type="date" value="${esc(p.postedAt||(p.date&&p.date<=todayISO()?p.date:todayISO()))}"></div><div class="field" style="justify-content:flex-end"><button class="btn primary" data-markposted="${esc(p._id)}">${isDelivered(p)?"Update link":"Mark posted"}</button></div></div></div>`:""}
-  <footer><button class="btn" data-close="1">${can?"Cancel":"Close"}</button>${can?`<button class="btn primary" data-savepost="${esc(p._id)}">Save</button>`:""}</footer></aside>`;
+  <footer>${S.isClient?"":`<button class="btn" data-shareappr="${esc(p._id)}">📤 Share for approval</button><span style="margin-right:auto"></span>`}<button class="btn" data-close="1">${can?"Cancel":"Close"}</button>${can?`<button class="btn primary" data-savepost="${esc(p._id)}">Save</button>`:""}</footer></aside>`;
 }
 function openNew(){
   S.drawer={kind:"new"};
@@ -4677,6 +4724,12 @@ document.addEventListener("click",async e=>{
     if(await saveTask(t._id,patch,"updated "+changed.join(", "))){toast("Saved");closeDrawer()}else b.disabled=false;
     return;
   }
+  if(d.shareappr){openShareApproval(d.shareappr);return}
+  if(d.backpost){openPost(d.backpost);return}
+  if(d.sharecopy){const ta=$("#share-"+d.sharecopy);if(!ta)return;try{await navigator.clipboard.writeText(ta.value)}catch(e){ta.select();document.execCommand("copy")}toast("Message copied. Paste it in the WhatsApp group.");return}
+  if(d.sharetoclient){if(blockedWrite())return;const p=S.posts.find(x=>x._id===d.sharetoclient);if(!p)return;
+    const {data,error}=await sb.from("posts").update({status:"Client approval",int_approval:p.intApproval||todayISO()}).eq("id",p._id).select("*");
+    if(error){toast(errMsg(error,"Couldn't move the post."));return}if(data&&data[0])applyRow("posts",data[0]);toast("Internally approved. The brand can now approve it.");openShareApproval(p._id);return}
   if(d.savepost){
     const p=S.posts.find(x=>x._id===d.savepost);const patch={};
     const st=$("#dp-status")?.value,me=$("#dp-media")?.value.trim(),u=$("#dp-url")?.value.trim();
@@ -4818,7 +4871,7 @@ function vPHome(){
   const livePosts=P.posts.filter(p=>p.status==="Published"&&p.url).sort((a,b)=>String(b.posted_at||b.date).localeCompare(String(a.posted_at||a.date)));
   const liveM=livePosts.filter(p=>String(p.posted_at||p.date).slice(0,7)===today.slice(0,7));
   const upcoming=P.posts.filter(p=>p.date>=today&&p.date<=addDays(today,7)&&p.status!=="Published");
-  const card=(kind,o)=>`<article class="mtask info"><div class="rowline"><span class="tag">${esc(kind==="post"?`${o.platform||""} ${o.format||""}`:(o.type||o.dept||""))}</span><span class="chip info">Waiting for you</span></div>
+  const card=(kind,o)=>`<article class="mtask info" id="${kind==="post"?"pc-"+esc(o.id):""}"><div class="rowline"><span class="tag">${esc(kind==="post"?`${o.platform||""} ${o.format||""}`:(o.type||o.dept||""))}</span><span class="chip info">Waiting for you</span></div>
     <h3>${esc(kind==="post"?(o.caption||"Post"):o.title)}</h3>
     <div class="muted" style="font-size:13px">${kind==="post"?`Goes live ${fmtD(o.date)}`:`${o.post_date?`Goes live ${fmtD(o.post_date)}`:`Due ${fmtD(o.due)}`}`}${o.revision?` · version ${(+o.revision)+1}`:""}</div>
     <div style="font-size:13px"><b>See the work:</b> ${linkOut(kind==="post"?o.media:o.output,"Open")}</div>
