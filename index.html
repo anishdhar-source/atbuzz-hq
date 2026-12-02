@@ -6,7 +6,8 @@
 <meta name="theme-color" content="#0E7A43">
 <meta name="robots" content="noindex">
 <title>At Buzz HQ</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M8 2h16l8 14-8 14H8L0 16z' fill='%230E7A43'/%3E%3Ctext x='16' y='21' font-size='12' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EAB%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="brand/atbuzz-icon.png">
+<link rel="apple-touch-icon" href="brand/atbuzz-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
 <style>
@@ -570,6 +571,47 @@ main .wrap>.head:has(+ .kpis) h1{line-height:1.1}
 .panel.alert .body .chip.bad{background:var(--surface);color:var(--ink);border:1px solid var(--line)!important;box-shadow:var(--shadow-sm);font-weight:500}
 .panel.alert .body .chip.bad::before{background:var(--bad)}
 .panel.alert .body .chip.bad:hover{border-color:var(--bad)!important}
+
+/* ===== Logos & chart ===== */
+.brand .logo{height:42px;width:auto;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.12))}
+.brand>span{font-size:19px}
+.authlogo{display:flex;align-items:flex-end;gap:12px;color:#fff;position:relative;z-index:1}
+.authlogo img{height:80px;width:auto;filter:drop-shadow(0 6px 18px rgba(0,0,0,.25))}
+.authlogo span{font-family:var(--display);font-weight:800;font-size:30px;line-height:1;letter-spacing:-.02em;padding-bottom:6px}
+.authlogo small{display:block;font-family:var(--body);font-weight:600;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.7);margin-top:4px}
+.authside .foot{display:flex;flex-direction:column;align-items:flex-start;gap:10px;font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.authside .foot img{height:40px;width:auto;max-width:100%;object-fit:contain;opacity:.92}
+@media (max-width:900px){.authlogo img{height:52px}.authlogo span{font-size:22px;padding-bottom:3px}}
+.tabs .navfoot{display:none}
+@media (min-width:1100px){
+  body:has(#nav button) .tabs .navfoot{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:auto;padding:22px 12px 4px;border-top:1px solid var(--line);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  body:has(#nav button) .tabs .navfoot img{height:26px;width:auto;max-width:100%;object-fit:contain;filter:brightness(0);opacity:.55}
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .tabs .navfoot img{filter:none!important;opacity:.7!important}}
+:root[data-theme="dark"] .tabs .navfoot img{filter:none!important;opacity:.7!important}
+.trgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+@media (max-width:760px){.trgrid{grid-template-columns:minmax(0,1fr)}}
+.trhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.trtitle{font-size:12.5px;font-weight:600;color:var(--muted)}
+.trbig{font-family:var(--display);font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.trbig span{font-family:var(--body);font-size:12.5px;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:4px}
+.trend{width:100%;height:auto;display:block;overflow:visible}
+.trend .g{stroke:var(--line);stroke-width:1}
+.trend .g.base{stroke:color-mix(in srgb,var(--muted) 45%,transparent)}
+.trend .ax{font-size:11px;fill:var(--muted);font-family:var(--body)}
+.trend .col path{fill:#0E7A43;opacity:.55;transition:opacity .12s}
+.trend .col.now path{opacity:1}
+.trend .col .hit{fill:transparent}
+.trend .col .tip{font-size:11px;font-weight:700;fill:var(--ink);opacity:0;font-family:var(--body)}
+.trend .col.now .tip{opacity:1}
+.trend .col:hover path,.trend .col:focus path{opacity:1}
+.trend .col:hover .tip,.trend .col:focus .tip{opacity:1}
+.trend .col:hover .hit,.trend .col:focus .hit{fill:var(--sunk)}
+.trend .col:focus{outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .trend .col path{fill:#2FAE6B}}
+:root[data-theme="dark"] .trend .col path{fill:#2FAE6B}
+.trtable{border-top:1px solid var(--line)}
+.trtable summary{cursor:pointer;padding:12px 20px;font-size:12.5px;font-weight:600;color:var(--green)}
 /* sign-in: branded split screen */
 body:has(.authwrap) .top{display:none}
 .authwrap{position:fixed;inset:0;z-index:5;min-height:0;padding:0;display:grid;place-items:stretch;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:var(--bg);overflow:auto}
@@ -604,7 +646,7 @@ body:has(.authwrap) .top{display:none}
 <div class="top">
   <div class="wrap">
     <div class="bar">
-      <div class="brand"><span class="hex">AB</span><span>At Buzz HQ<small>ATRASKI · WORK OS</small></span></div>
+      <div class="brand"><img class="logo" src="brand/atbuzz-logo.png" alt="At Buzz" width="55" height="32"><span>HQ<small>ATRASKI · WORK OS</small></span></div>
       <div class="sync" id="sync"><i></i><span>Connecting…</span></div>
       <div id="dayBox"></div>
       <button class="bell" id="bellBtn" data-bell="1" hidden aria-label="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg><span id="bellCount" hidden></span></button>
@@ -996,6 +1038,7 @@ function tabsForBase(){
 }
 const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt"};
 const navIcon=k=>NAV_ICON[k]?`<svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAV_ICON_P[NAV_ICON[k]]}"/></svg>`:"";
+const NAV_FOOT=`<div class="navfoot" aria-hidden="true"><span>At Buzz is part of</span><img src="brand/atraski-india-white.png" alt="" width="132" height="30"></div>`;
 const NAV_GROUPS=[["Work",["overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","calendar","links","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","sop","vault","how"]],["More",null]];
 function tabCounts(){
   const c={},r=role(),me=S.me;
@@ -1036,10 +1079,10 @@ function renderChrome(){
   if(!tabs.find(t=>t[0]===S.tab))S.tab=tabs[0][0];
   const counts=tabCounts();
   const tb=([k,l])=>`<button data-tab="${k}" ${S.tab===k?'aria-current="page"':""}><span class="nl">${navIcon(k)}<span>${NAV_ICON[k]?String(l).replace(/^(🔒|₹)\s*/,""):l}</span></span>${counts[k]?`<span class="count">${counts[k]}</span>`:""}</button>`;
-  if(S.isClient||S.portalPreview){$("#nav").innerHTML=tabs.map(tb).join("");return}
+  if(S.isClient||S.portalPreview){$("#nav").innerHTML=tabs.map(tb).join("")+NAV_FOOT;return}
   const used=new Set();let html="";
   for(const[g,keys]of NAV_GROUPS){const ts=tabs.filter(t=>!used.has(t[0])&&(keys?keys.includes(t[0]):true));if(!ts.length)continue;ts.forEach(t=>used.add(t[0]));html+=`<div class="navgroup" aria-hidden="true">${g}</div>`+ts.map(tb).join("")}
-  $("#nav").innerHTML=html;
+  $("#nav").innerHTML=html+NAV_FOOT;
 }
 function renderView(){
   const v=$("#view");
@@ -1055,7 +1098,7 @@ function renderView(){
 
 function vAuth(){
   const a=S.authView,em=esc(S.session?.user?.email||"");
-  const card=inner=>`<div class="authwrap"><div class="authside"><div class="brand"><span class="hex">AB</span><span>At Buzz HQ<small>ATRASKI · WORK OS</small></span></div><h2>Every brand. Every task. <em>One place.</em></h2><ul><li>Tasks, content calendar and approvals</li><li>Client reports, delivery and billing</li><li>Team load, KRA and active hours</li></ul><div class="foot">© Atraski · At Buzz</div></div><div class="authmain"><div class="authcard"><div class="brand" style="color:var(--ink)"><span class="hex">AB</span><span>At Buzz HQ<small style="color:var(--muted)">ATRASKI · WORK OS</small></span></div>${inner}</div></div></div>`;
+  const card=inner=>`<div class="authwrap"><div class="authside"><div class="authlogo"><img src="brand/atbuzz-logo@big.png" alt="At Buzz" width="138" height="80"><span>HQ<small>Work OS</small></span></div><h2>Every brand. Every task. <em>One place.</em></h2><ul><li>Tasks, content calendar and approvals</li><li>Client reports, delivery and billing</li><li>Team load, KRA and active hours</li></ul><div class="foot"><span>An Atraski company</span><img src="brand/atraski-india-white.png" alt="Atraski · Inspiring India" width="180" height="41"></div></div><div class="authmain"><div class="authcard"><div class="brand" style="color:var(--ink)"><span class="hex">AB</span><span>At Buzz HQ<small style="color:var(--muted)">ATRASKI · WORK OS</small></span></div>${inner}</div></div></div>`;
   if(a==="config")return card(`<h1>Almost ready</h1><p class="muted">Add your Supabase project URL and anon key to <b>config.js</b>, then deploy again. SETUP.md shows where to find them.</p>`);
   if(a==="noaccess")return card(`<h1>You're signed in, but not on the team list</h1><p class="muted">${em} isn't linked to anyone at At Buzz yet. Ask the CEO to add this email in <b>Team &amp; access</b>.</p><button class="btn" data-signout="1">Sign out</button>`);
   if(a==="setpw")return card(`<h1>Set your password</h1><p class="muted">Choose a password for ${em||"your account"}. You'll use it with your email to sign in.</p>
@@ -1185,6 +1228,33 @@ const addBtn=(label="New task")=>S.canWrite&&db?`<button class="btn primary" dat
 /* ===== CEO ===== */
 const idlePanel=list=>{if(!list.length)return"";const by={};list.forEach(t=>(by[t.owner||"Unassigned"]=by[t.owner||"Unassigned"]||[]).push(t));
   return`<section class="panel alert"><header><h2>⏰ Idle ${STALE_DAYS}+ days, no update</h2><span class="filters"><span class="muted">${list.length} task${list.length>1?"s":""} · ${Object.keys(by).length} ${Object.keys(by).length>1?"people":"person"}</span><button class="btn sm" data-popgo="idle">See all</button></span></header><div class="body" style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(by).sort((a,b)=>b[1].length-a[1].length).map(([n,ts])=>`<button class="chip bad" data-owner="${esc(n)}" style="border:0;cursor:pointer" title="${esc(ts.map(t=>t.client+": "+t.title).join(" · "))}">${esc(n)} · ${ts.length}</button>`).join("")}</div>${taskItems(list.slice().sort((a,b)=>idleDays(b)-idleDays(a)).slice(0,8),"")}</section>`};
+
+/* Company page: last 8 weeks of finished work (single-series column charts, one per measure) */
+function weeklyTrend(){
+  const ws0=weekStart(todayISO()),weeks=[];for(let i=7;i>=0;i--)weeks.push(addDays(ws0,-7*i));
+  const inWk=(d,w)=>d&&d>=w&&d<=addDays(w,6);
+  return{weeks,done:weeks.map(w=>S.tasks.filter(t=>t.status==="Done"&&inWk(String(t.doneOn||"").slice(0,10),w)).length),
+    posts:weeks.map(w=>S.posts.filter(p=>p.status==="Published"&&inWk(String(p.date||"").slice(0,10),w)).length)};
+}
+function colChart(vals,weeks,label){
+  const W=500,H=170,pl=28,pr=8,pt=18,pb=24,ih=H-pt-pb,iw=W-pl-pr,max=Math.max(4,...vals);
+  const unit=max>20?5:1,step=Math.ceil(max/4/unit)*unit,top=step*4,band=iw/vals.length,bw=Math.min(24,band-10);
+  const y=v=>pt+ih-(v/top)*ih,wk=w=>new Date(w+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short"});
+  const grid=[0,1,2,3,4].map(k=>`<line x1="${pl}" x2="${W-pr}" y1="${y(k*step)}" y2="${y(k*step)}" class="g${k?"":" base"}"/><text x="${pl-6}" y="${y(k*step)+3.5}" class="ax" text-anchor="end">${k*step}</text>`).join("");
+  const bars=vals.map((v,i)=>{const x=pl+band*i+(band-bw)/2,h=v?Math.max(2,(v/top)*ih):0,yy=pt+ih-h,r=Math.min(4,h);const last=i===vals.length-1;
+    const path=h?`M${x},${pt+ih}V${yy+r}Q${x},${yy} ${x+r},${yy}H${x+bw-r}Q${x+bw},${yy} ${x+bw},${yy+r}V${pt+ih}Z`:"";
+    return`<g class="col${last?" now":""}" tabindex="0" aria-label="Week of ${wk(weeks[i])}: ${v} ${label}"><rect class="hit" x="${pl+band*i}" y="${pt}" width="${band}" height="${ih}"/>${path?`<path d="${path}"/>`:""}<text class="tip" x="${x+bw/2}" y="${yy-6}" text-anchor="middle">${v}</text>${i%2===1||last?`<text class="ax" x="${x+bw/2}" y="${H-6}" text-anchor="middle">${last?"This wk":wk(weeks[i])}</text>`:""}</g>`}).join("");
+  return`<svg viewBox="0 0 ${W} ${H}" class="trend" role="img" aria-label="${label} per week, last 8 weeks">${grid}${bars}</svg>`;
+}
+function trendPanel(){
+  const t=weeklyTrend(),sum=a=>a.reduce((x,y)=>x+y,0),d=t.done,p=t.posts;
+  const delta=a=>{const prev=sum(a.slice(0,4)),cur=sum(a.slice(4));return prev?Math.round((cur-prev)/prev*100):null};
+  const head=(title,a)=>{const dl=delta(a);return`<div class="trhead"><div><div class="trtitle">${title}</div><div class="trbig">${sum(a.slice(4))}<span> in the last 4 weeks</span></div></div>${dl===null?"":`<span class="chip ${dl>=0?"ok":"warn"}">${dl>=0?"▲":"▼"} ${Math.abs(dl)}% vs the 4 weeks before</span>`}</div>`};
+  return`<section class="panel"><header><h2>Output, last 8 weeks</h2><span class="muted">Hover a week to see its number</span></header><div class="body trgrid">
+   <div>${head("Tasks completed",d)}${colChart(d,t.weeks,"tasks completed")}</div>
+   <div>${head("Posts published",p)}${colChart(p,t.weeks,"posts published")}</div></div>
+   <details class="trtable"><summary>See the numbers</summary><div class="scroll"><table><thead><tr><th>Week of</th>${t.weeks.map(w=>`<th class="n">${new Date(w+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short"})}</th>`).join("")}</tr></thead><tbody><tr><td>Tasks completed</td>${d.map(v=>`<td class="n">${v}</td>`).join("")}</tr><tr><td>Posts published</td>${p.map(v=>`<td class="n">${v}</td>`).join("")}</tr></tbody></table></div></details></section>`;
+}
 function vOverview(){
   const open=S.tasks.filter(isOpen);
   const attention=open.filter(t=>flag(t).c==="bad").sort(byUrgency);
@@ -1197,6 +1267,7 @@ function vOverview(){
   const selfCount=open.filter(selfRaised).length;
   return`<div class="head"><div><div class="eyebrow">CEO view · ${new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long"})}</div><h1>How At Buzz is running today</h1><p>${S.clients.filter(c=>c.status==="Active").length} active clients · ${staffCount()} people · Delhi ${delhi} open / Kolkata ${open.length-delhi} open · ${selfCount} open tasks added by employees themselves</p></div>${addBtn()}</div>
   ${kpiStrip(S.tasks,S.posts)}
+  ${trendPanel()}
   ${coverPanel(true)}
   ${fbPanel(S.feedback||[])}
   ${idlePanel(idleWork)}
@@ -3644,7 +3715,7 @@ function downloadReportPDF(month){
   .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.k{border:1px solid #dfe7e2;border-radius:8px;padding:10px}.k b{display:block;font-size:20px;color:#0f6b3d}
   table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #e6ece8;padding:6px 4px;text-align:left}th{font-size:11px;text-transform:uppercase;color:#5d6b63}
   a{color:#0f6b3d}@media print{body{margin:14mm}}</style></head><body>
-  <div class="top"><div><div class="muted">AT BUZZ · MONTHLY REPORT</div><h1>${e(P.client)}</h1></div><div style="text-align:right"><b>${e(monthName(month))}</b><div class="muted">Account Manager: ${e(P.am||"")}</div></div></div>
+  <div class="top"><div><img src="${APP_HOME}brand/atbuzz-logo.png" alt="At Buzz" style="height:40px;display:block;margin-bottom:8px"><div class="muted">AT BUZZ · MONTHLY REPORT</div><h1>${e(P.client)}</h1></div><div style="text-align:right"><b>${e(monthName(month))}</b><div class="muted">Account Manager: ${e(P.am||"")}</div></div></div>
   <h2>Results</h2>${rows.length?`<div class="grid">${rows.map(([l,v])=>`<div class="k"><b>${e(v)}</b>${e(l)}</div>`).join("")}</div>`:`<p class="muted">Numbers for this month are being added.</p>`}
   ${r.notes?`<h2>Notes from your team</h2><p>${e(r.notes)}</p>`:""}
   ${r.social_link||r.seo_link||r.ads_link?`<h2>Screenshots</h2><p>${[["Social media",r.social_link],["SEO",r.seo_link],["Ads",r.ads_link]].filter(x=>x[1]).map(([l,u])=>`${l}: <a href="${e(u)}">${e(u)}</a>`).join("<br>")}</p>`:""}
@@ -3853,7 +3924,7 @@ function printForm(id){
   const sec=(arr,get)=>arr.map(s=>`<h2>${e(s.h)}</h2><table>${s.f.map(q=>`<tr><th>${e(q[1])}</th><td>${e(get(q[0])||"—")}</td></tr>`).join("")}</table>`).join("");
   const w=window.open("","_blank");if(!w){toast("Allow pop-ups to download");return}
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${e(f.client)} · ${e(D.title)}</title><style>body{font-family:Inter,Arial,sans-serif;color:#14251c;margin:30px;font-size:12.5px}h1{margin:0;font-size:22px}h2{font-size:14px;color:#0f6b3d;margin:22px 0 6px}.top{border-bottom:3px solid #0f6b3d;padding-bottom:10px;display:flex;justify-content:space-between;align-items:flex-end}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e6ece8;padding:6px 4px;text-align:left;vertical-align:top}th{width:45%;font-weight:600;color:#3d4a43}.muted{color:#5d6b63}@media print{body{margin:12mm}}</style></head><body>
-  <div class="top"><div><div class="muted">AT BUZZ · CLIENT ${e(D.title.toUpperCase())}</div><h1>${e(f.client)}</h1></div><div class="muted" style="text-align:right">Status: ${e(f.status)}<br>Started ${e(fmtD(String(f.startedAt).slice(0,10)))}${f.completedAt?`<br>Completed ${e(fmtD(String(f.completedAt).slice(0,10)))}`:""}</div></div>
+  <div class="top"><div><img src="${APP_HOME}brand/atbuzz-logo.png" alt="At Buzz" style="height:40px;display:block;margin-bottom:8px"><div class="muted">AT BUZZ · CLIENT ${e(D.title.toUpperCase())}</div><h1>${e(f.client)}</h1></div><div class="muted" style="text-align:right">Status: ${e(f.status)}<br>Started ${e(fmtD(String(f.startedAt).slice(0,10)))}${f.completedAt?`<br>Completed ${e(fmtD(String(f.completedAt).slice(0,10)))}`:""}</div></div>
   <h2 style="font-size:16px;color:#14251c">Client answers</h2>${sec(D.client,k=>ca[k]||ia["c_"+k])}
   <h2 style="font-size:16px;color:#14251c;margin-top:30px">Team checklist</h2>${sec(D.internal,k=>ia[k])}
   <script>setTimeout(()=>print(),400)<\/script></body></html>`);w.document.close();
