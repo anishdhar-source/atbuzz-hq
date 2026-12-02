@@ -466,6 +466,107 @@ button.tl-lab:hover{background:var(--sunk)}
 .wneed{width:100%;text-align:left;border:1px solid var(--bad);background:var(--bad-bg);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:13px}
 .wneed>b{color:var(--bad)}.wneed>div{display:flex;justify-content:space-between;gap:8px;align-items:center}.wneed>div>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wbtn{width:100%;padding:11px;font-size:15px;border-radius:12px}
+/* ===== Refresh, Dec 2026: sidebar navigation, card KPIs, quieter alerts, softer surfaces. Layered on top; logic untouched. ===== */
+:root{--r:14px;--shadow-sm:0 1px 2px rgba(16,32,24,.04),0 1px 3px rgba(16,32,24,.05);--shadow-md:0 6px 24px rgba(16,32,24,.07);--side:248px;--topbar:64px}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--shadow-sm:0 1px 2px rgba(0,0,0,.3);--shadow-md:0 8px 28px rgba(0,0,0,.4)}}
+:root[data-theme="dark"]{--shadow-sm:0 1px 2px rgba(0,0,0,.3);--shadow-md:0 8px 28px rgba(0,0,0,.4)}
+body{-webkit-font-smoothing:antialiased}
+
+/* header */
+.top{box-shadow:none;border-bottom:1px solid var(--line)}
+.top .bar{min-height:var(--topbar);padding-block:8px}
+.brand .hex{background:linear-gradient(135deg,var(--green),var(--green-deep));box-shadow:0 2px 6px rgba(14,122,67,.3)}
+.me{box-shadow:var(--shadow-sm)}
+.tabs .navgroup{display:none}
+
+/* sidebar navigation on wide screens */
+@media (min-width:1100px){
+  body:has(#nav button) .top .wrap{max-width:none;padding-left:20px;padding-right:24px}
+  body:has(#nav button) .top .bar{padding-block:0;height:var(--topbar)}
+  body:has(#nav button) .tabs{position:fixed;top:calc(var(--topbar) + 1px + env(safe-area-inset-top,0px));left:0;bottom:0;width:var(--side);flex-direction:column;gap:1px;padding:10px 12px 28px;background:var(--surface);border-right:1px solid var(--line);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+  body:has(#nav button) .tabs .navgroup{display:block;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:16px 12px 6px;opacity:.85}
+  body:has(#nav button) .tabs .navgroup:first-child{padding-top:8px}
+  body:has(#nav button) .tabs button{border:0;border-radius:9px;padding:8px 12px;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:500;font-size:13.5px;color:var(--muted);white-space:normal;line-height:1.3;position:relative}
+  body:has(#nav button) .tabs button:hover{background:var(--sunk);color:var(--ink)}
+  body:has(#nav button) .tabs button[aria-current="page"]{background:var(--green-soft);color:var(--green);font-weight:650}
+  body:has(#nav button) .tabs button[aria-current="page"]::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--green)}
+  body:has(#nav button) main,body:has(#nav button) .preview{margin-left:var(--side)}
+  body:has(#nav button) main .wrap{padding-left:32px;padding-right:32px}
+}
+
+/* page head */
+main .wrap{gap:24px}
+.head h1{font-size:30px;letter-spacing:-.025em}
+.head p{font-size:14.5px}
+.eyebrow{display:inline-flex;align-items:center;gap:6px}
+.eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+
+/* KPI cards */
+.kpis{gap:12px;background:none;border:0;border-radius:0;overflow:visible;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kpi{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:var(--r);padding:16px 18px 15px;box-shadow:var(--shadow-sm);transition:transform .15s,box-shadow .15s}
+.kpi::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:var(--green);opacity:.9}
+.kpi.bad::before{background:var(--bad)} .kpi.warn::before{background:var(--warn)} .kpi.ok::before{background:var(--ok)} .kpi.info::before{background:var(--pink)}
+button.kpi:hover{background:var(--surface);transform:translateY(-1px);box-shadow:var(--shadow-md)}
+.kpi b{font-size:34px;letter-spacing:-.03em}
+.kpi span{font-size:12.5px;font-weight:500}
+
+/* panels */
+.panel{border-radius:16px;box-shadow:var(--shadow-sm)}
+.panel>header{padding:15px 20px}
+.panel>header h2{font-size:15.5px;letter-spacing:-.01em}
+.panel .body{padding:18px 20px}
+.item{padding:12px 20px;transition:background .12s}
+.panel.alert{border-color:var(--line);box-shadow:inset 0 3px 0 var(--bad),var(--shadow-sm)}
+.panel.alert>header{background:linear-gradient(180deg,var(--bad-bg),transparent);border-top-left-radius:16px;border-top-right-radius:16px}
+.panel.alert>header h2{color:var(--ink)}
+.stripe{width:3px}
+
+/* tables */
+th{background:var(--sunk);font-size:10.5px;letter-spacing:.08em;padding:10px 14px}
+td{padding:10px 14px}
+tbody tr:hover td{background:color-mix(in srgb,var(--sunk) 55%,transparent)}
+.panel>.scroll:last-child table tr:last-child td{border-bottom:0}
+
+/* controls */
+.btn{border-radius:10px;padding:8px 14px;transition:background .15s,box-shadow .15s,filter .15s}
+.btn.sm{border-radius:8px;padding:5px 10px}
+.btn.primary{box-shadow:0 1px 2px rgba(14,122,67,.25),inset 0 1px 0 rgba(255,255,255,.14)}
+.btn:not(.primary):not(.ghost){box-shadow:var(--shadow-sm)}
+.filters select,.filters input,.field input,.field select,.field textarea{border-radius:10px;transition:border-color .15s,box-shadow .15s}
+.filters select:focus,.filters input:focus,.field input:focus,.field select:focus,.field textarea:focus{outline:0;border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+.seg{border-radius:10px;box-shadow:var(--shadow-sm)}
+.notice{border-radius:12px}
+.chip{font-weight:600}
+
+.panel>.kpis{padding:16px 20px}
+main a:not([class]){color:var(--green);text-underline-offset:3px}
+/* sign-in: branded split screen */
+body:has(.authwrap) .top{display:none}
+.authwrap{position:fixed;inset:0;z-index:5;min-height:0;padding:0;display:grid;place-items:stretch;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:var(--bg);overflow:auto}
+.authside{position:relative;overflow:hidden;background:radial-gradient(120% 80% at 0% 0%,#1c9a58 0%,#0e7a43 38%,#0a4f2c 100%);color:#fff;padding:48px 56px;display:flex;flex-direction:column;justify-content:space-between;gap:32px}
+.authside::after{content:"";position:absolute;right:-120px;bottom:-120px;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(255,199,44,.35),transparent 65%)}
+.authside .brand .hex{background:#fff;color:#0e7a43;box-shadow:none}
+.authside .brand small{color:rgba(255,255,255,.75)}
+.authside h2{font-family:var(--display);font-size:44px;line-height:1.05;font-weight:800;letter-spacing:-.03em;max-width:12ch;position:relative;z-index:1}
+.authside h2 em{font-style:normal;color:#FFC72C}
+.authside ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:12px;position:relative;z-index:1;font-size:15px;color:rgba(255,255,255,.9)}
+.authside li{display:flex;gap:10px;align-items:center}
+.authside li::before{content:"";width:8px;height:8px;border-radius:50%;background:#FFC72C;flex:none}
+.authside .foot{font-size:12px;color:rgba(255,255,255,.6);position:relative;z-index:1}
+.authmain{display:flex;align-items:center;justify-content:center;padding:40px 24px}
+.authcard{border:0;box-shadow:none;background:transparent;padding:0;width:100%;max-width:400px}
+.authcard>.brand{display:none}
+.authcard h1{font-size:30px;letter-spacing:-.02em}
+.authcard .field input{border-radius:10px;padding:11px 13px}
+.authcard .btn.primary{padding:12px 14px;font-size:15px}
+@media (max-width:900px){
+  .authwrap{grid-template-columns:minmax(0,1fr);align-content:start}
+  .authside{padding:28px 20px 30px;gap:14px}
+  .authside h2{font-size:28px;max-width:none}
+  .authside ul,.authside .foot{display:none}
+  .authmain{padding:28px 16px 40px;align-items:flex-start}
+}
+@media (max-width:600px){.head h1{font-size:25px}.kpi b{font-size:28px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -854,6 +955,7 @@ function tabsForBase(){
   if(canLinksTab())t.push(["links","Brand links"]);
   t.push(["done","Done"]);if(hasKra(me)||reportsTree(me).size>1)t.push(["kra",hasKra(me)&&reportsTree(me).size===1?"My KRA & KPI":"KRA & KPI"]);if(!prod)t.push(["how","How work moves"]);return t;
 }
+const NAV_GROUPS=[["Work",["overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","calendar","links","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","sop","vault","how"]],["More",null]];
 function tabCounts(){
   const c={},r=role(),me=S.me;
   if(r==="manager"){const sc=managerScope(me);c.approvals=sc.tasks.filter(t=>t.status==="Internal review").length;c.work=sc.tasks.filter(isOpen).length}
@@ -892,7 +994,11 @@ function renderChrome(){
   const tabs=tabsFor();
   if(!tabs.find(t=>t[0]===S.tab))S.tab=tabs[0][0];
   const counts=tabCounts();
-  $("#nav").innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${S.tab===k?'aria-current="page"':""}>${l}${counts[k]?`<span class="count">${counts[k]}</span>`:""}</button>`).join("");
+  const tb=([k,l])=>`<button data-tab="${k}" ${S.tab===k?'aria-current="page"':""}>${l}${counts[k]?`<span class="count">${counts[k]}</span>`:""}</button>`;
+  if(S.isClient||S.portalPreview){$("#nav").innerHTML=tabs.map(tb).join("");return}
+  const used=new Set();let html="";
+  for(const[g,keys]of NAV_GROUPS){const ts=tabs.filter(t=>!used.has(t[0])&&(keys?keys.includes(t[0]):true));if(!ts.length)continue;ts.forEach(t=>used.add(t[0]));html+=`<div class="navgroup" aria-hidden="true">${g}</div>`+ts.map(tb).join("")}
+  $("#nav").innerHTML=html;
 }
 function renderView(){
   const v=$("#view");
@@ -908,7 +1014,7 @@ function renderView(){
 
 function vAuth(){
   const a=S.authView,em=esc(S.session?.user?.email||"");
-  const card=inner=>`<div class="authwrap"><div class="authcard"><div class="brand" style="color:var(--ink)"><span class="hex">AB</span><span>At Buzz HQ<small style="color:var(--muted)">ATRASKI · WORK OS</small></span></div>${inner}</div></div>`;
+  const card=inner=>`<div class="authwrap"><div class="authside"><div class="brand"><span class="hex">AB</span><span>At Buzz HQ<small>ATRASKI · WORK OS</small></span></div><h2>Every brand. Every task. <em>One place.</em></h2><ul><li>Tasks, content calendar and approvals</li><li>Client reports, delivery and billing</li><li>Team load, KRA and active hours</li></ul><div class="foot">© Atraski · At Buzz</div></div><div class="authmain"><div class="authcard"><div class="brand" style="color:var(--ink)"><span class="hex">AB</span><span>At Buzz HQ<small style="color:var(--muted)">ATRASKI · WORK OS</small></span></div>${inner}</div></div></div>`;
   if(a==="config")return card(`<h1>Almost ready</h1><p class="muted">Add your Supabase project URL and anon key to <b>config.js</b>, then deploy again. SETUP.md shows where to find them.</p>`);
   if(a==="noaccess")return card(`<h1>You're signed in, but not on the team list</h1><p class="muted">${em} isn't linked to anyone at At Buzz yet. Ask the CEO to add this email in <b>Team &amp; access</b>.</p><button class="btn" data-signout="1">Sign out</button>`);
   if(a==="setpw")return card(`<h1>Set your password</h1><p class="muted">Choose a password for ${em||"your account"}. You'll use it with your email to sign in.</p>
@@ -1037,7 +1143,7 @@ const addBtn=(label="New task")=>S.canWrite&&db?`<button class="btn primary" dat
 
 /* ===== CEO ===== */
 const idlePanel=list=>{if(!list.length)return"";const by={};list.forEach(t=>(by[t.owner||"Unassigned"]=by[t.owner||"Unassigned"]||[]).push(t));
-  return`<section class="panel" style="border-color:var(--bad)"><header><h2 style="color:var(--bad)">⏰ Idle ${STALE_DAYS}+ days, no update</h2><span class="filters"><span class="muted">${list.length} task${list.length>1?"s":""} · ${Object.keys(by).length} ${Object.keys(by).length>1?"people":"person"}</span><button class="btn sm" data-popgo="idle">See all</button></span></header><div class="body" style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(by).sort((a,b)=>b[1].length-a[1].length).map(([n,ts])=>`<button class="chip bad" data-owner="${esc(n)}" style="border:0;cursor:pointer" title="${esc(ts.map(t=>t.client+": "+t.title).join(" · "))}">${esc(n)} · ${ts.length}</button>`).join("")}</div>${taskItems(list.slice().sort((a,b)=>idleDays(b)-idleDays(a)).slice(0,8),"")}</section>`};
+  return`<section class="panel alert"><header><h2>⏰ Idle ${STALE_DAYS}+ days, no update</h2><span class="filters"><span class="muted">${list.length} task${list.length>1?"s":""} · ${Object.keys(by).length} ${Object.keys(by).length>1?"people":"person"}</span><button class="btn sm" data-popgo="idle">See all</button></span></header><div class="body" style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(by).sort((a,b)=>b[1].length-a[1].length).map(([n,ts])=>`<button class="chip bad" data-owner="${esc(n)}" style="border:0;cursor:pointer" title="${esc(ts.map(t=>t.client+": "+t.title).join(" · "))}">${esc(n)} · ${ts.length}</button>`).join("")}</div>${taskItems(list.slice().sort((a,b)=>idleDays(b)-idleDays(a)).slice(0,8),"")}</section>`};
 function vOverview(){
   const open=S.tasks.filter(isOpen);
   const attention=open.filter(t=>flag(t).c==="bad").sort(byUrgency);
@@ -3940,7 +4046,7 @@ function idleBrands(onlyMine){
   return S.clients.filter(c=>(c.status||"Active")==="Active"&&(!onlyMine||isAmOf(c,S.me))).map(c=>{const last=brandLastActivity(c.name);return{c,last,days:last?Math.floor((Date.now()-last)/864e5):null}})
     .filter(x=>x.days===null||x.days>=STALE_DAYS).sort((a,b)=>(b.days??999)-(a.days??999));
 }
-const idleBrandsPanel=list=>!list.length?"":`<section class="panel" style="border-color:var(--bad)"><header><h2 style="color:var(--bad)">🏷️ Brands with no update ${STALE_DAYS}+ days</h2><span class="muted">${list.length} brand${list.length>1?"s":""}: no task, post, report or link change</span></header><div class="items">${list.slice(0,12).map(({c,days,last})=>`<button class="item" data-client="${esc(c.name)}"><span class="stripe bad"></span><span class="t">${esc(c.name)}</span><span class="chip bad">${days===null?"Nothing recorded yet":`No update for ${days} days`}</span><span class="meta">AM ${esc(c.am||"—")}${extrasOf(c.name,"am").length?` · co-AM ${esc(extrasOf(c.name,"am").join(", "))}`:""}${last?` · last activity ${fmtD(new Date(last).toISOString().slice(0,10))}`:""}</span></button>`).join("")}${list.length>12?`<div class="muted" style="padding:10px 16px">…and ${list.length-12} more</div>`:""}</div></section>`;
+const idleBrandsPanel=list=>!list.length?"":`<section class="panel alert"><header><h2>🏷️ Brands with no update ${STALE_DAYS}+ days</h2><span class="muted">${list.length} brand${list.length>1?"s":""}: no task, post, report or link change</span></header><div class="items">${list.slice(0,12).map(({c,days,last})=>`<button class="item" data-client="${esc(c.name)}"><span class="stripe bad"></span><span class="t">${esc(c.name)}</span><span class="chip bad">${days===null?"Nothing recorded yet":`No update for ${days} days`}</span><span class="meta">AM ${esc(c.am||"—")}${extrasOf(c.name,"am").length?` · co-AM ${esc(extrasOf(c.name,"am").join(", "))}`:""}${last?` · last activity ${fmtD(new Date(last).toISOString().slice(0,10))}`:""}</span></button>`).join("")}${list.length>12?`<div class="muted" style="padding:10px 16px">…and ${list.length-12} more</div>`:""}</div></section>`;
 
 /* ===== Update reminders ===== */
 const needsUpdate=n=>S.tasks.filter(t=>t.owner===n&&isOpen(t)&&flag(t).stale).sort(byUrgency);
@@ -4885,17 +4991,6 @@ async function downloadBackup(which,btn){
     }
     toast(tables.length>1?"Backup downloaded: 5 files":`${which} downloaded`);
   }finally{btn.disabled=false}
-}
-async function sendInvite(email,btn){
-  if(blockedWrite())return;
-  btn.disabled=true;
-  try{
-    const {data:{session}}=await sb.auth.getSession();
-    const r=await fetch("/.netlify/functions/invite",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({email})});
-    const j=await r.json().catch(()=>({}));
-    if(r.ok){toast(`Invite sent to ${email}`);btn.textContent="Invited"}
-    else{btn.disabled=false;toast(j.error||"Invites aren't switched on yet. Invite them from Supabase → Authentication → Users (see SETUP.md).")}
-  }catch(e){btn.disabled=false;toast("Invites aren't switched on yet. Invite them from Supabase → Authentication → Users (see SETUP.md).")}
 }
 document.addEventListener("submit",async e=>{
   if(e.target.id==="vaultSetup"||e.target.id==="vaultUnlock"){e.preventDefault();return vaultForm(e.target)}
