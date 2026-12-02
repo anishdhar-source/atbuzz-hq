@@ -1015,9 +1015,9 @@ function tabsForBase(){
   if(S.isClient||S.portalPreview)return clientTabs();
   const r=role(),me=S.me;
   if(r==="hr")return[["attendance","Active hours"],["perf","People performance"],["kra","KRA & KPI"],["handover","Hand-over"],["how","How work moves"]];
-  if(r==="finance")return[["delivery","Delivery check"],["bills","Bills"],["portal","Client portal"],["clients","Client output"],["how","How work moves"]];
+  if(r==="finance")return[["delivery","Delivery check"],["bills","Bills"],["portal","Client portal"],["clients","Client output"],["kra","My KRA & KPI"],["how","How work moves"]];
   if(r==="ceo")return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["bills","Bills"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["kra","KRA & KPI"],["setup","Clients & teams"],["portal","Client portal"],["how","How work moves"],["access","Team & access"]];
-  if(r==="manager"&&isFO(me))return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["setup","Clients & teams"],["portal","Client portal"],["access","Team & access"],["how","How work moves"]];
+  if(r==="manager"&&isFO(me))return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["setup","Clients & teams"],["portal","Client portal"],["access","Team & access"],["how","How work moves"],["kra","KRA & KPI"]];
   if(r==="manager"){
     const t=[["today","My team today"],["approvals","Approvals"],["work","Team work"]];
     if(isOps(me)||managerScope(me).clients.length)t.push(["calendar","Content calendar"]);
@@ -2087,7 +2087,10 @@ async function convertLead(id,btn){
 const AUTO_KPI={discipline:"Work discipline: on-time HQ login and work check-ins",punctuality:"Days started on time % (from HQ)",dayupdates:"End-of-day updates filed % (from HQ)",delivered:"Tasks delivered (from HQ)",ontime:"On-time % (from HQ)",revisions:"Avg. revision rounds (from HQ)",overdue:"Overdue tasks now (from HQ)",sentback:"Times sent back (from HQ)",
   checkins:"Work check-ins answered % (from HQ)",posts_live:"Brand posts live with link % (from the content calendar)",mou_delivery:"MOU scope delivered % (posts live vs each brand\'s monthly scope)",reports:"Monthly reports filled % (from HQ reports)",feedback:"Client notes answered within 1 day % (from HQ)",
   seo_kw:"Keywords in Google top 10, change vs last month (from reports)",seo_traffic:"Organic visits, change vs last month (from reports)",ads_results:"Ad leads / sales, change vs last month (from reports)",ads_cpr:"Cost per lead / sale, change vs last month (from reports)",
-  bd_wins:"New clients won (from New wins)",bd_pipeline:"Open deal value (from New wins)"};
+  bd_wins:"New clients won (from New wins)",bd_pipeline:"Open deal value (from New wins)",
+  fin_billed:"Bills raised within 2 days of Operations' go-ahead % (from Delivery check)",fin_collected:"Bills of the month paid, by amount % (from Bills)",
+  hr_discipline:"Company on-time HQ login % (all staff, from HQ)",hr_checkins:"Company work check-ins answered % (all staff, from HQ)",
+  fo_ontime:"Company tasks delivered by the due date % (from HQ)",fo_overdue:"Overdue tasks across the company now (from HQ)"};
 const KRA_TEMPLATES={
   "Creative":[["Timely delivery","Share of pieces delivered by the due date","90%",30,"ontime"],["Quality","Average revision rounds per piece","1 or less",30,"revisions"],["Output","Pieces delivered in the month","As planned on the Design desk",25,"delivered"],["Craft & learning","New skill, template or process improvement","1 per month",15,""]],
   "Account Management":[["Delivery vs MOU","MOU scope delivered for my brands (posts live vs monthly scope)","100%",25,"mou_delivery"],["Client delivery","Brand posts live with link on the planned date","95%",20,"posts_live"],["Client satisfaction","Client notes answered within 1 day","100%",20,"feedback"],["Reporting","Monthly reports filled for my brands","100%",15,"reports"],["Team coordination","Tasks delivered by the due date","90%",20,"ontime"]],
@@ -2097,11 +2100,14 @@ const KRA_TEMPLATES={
   "Production":[["Shoots on schedule","Shoots done on the planned date","95%",40,"ontime"],["Raw files handed over","Files on Drive within 24 hours","100%",30,""],["Shoot planning","Shoot plan shared 3 days ahead","100%",30,""]],
   "Business Development":[["New business","New clients won in the month","2",40,"bd_wins"],["Pipeline","Value of open deals","₹3,00,000",30,"bd_pipeline"],["Follow-ups","Follow-ups done on time","90%",30,""]],
   "Operations":[["Delivery vs MOU","MOU scope delivered for the brands I run","100%",30,"mou_delivery"],["Client delivery","Brand posts live with link on the planned date","95%",20,"posts_live"],["On-time delivery","Tasks delivered by the due date","90%",25,"ontime"],["Client satisfaction","Client notes answered within 1 day","100%",25,"feedback"]],
+  "Finance":[["Billing on time","Bills raised within 2 days of Operations' go-ahead","95%",35,"fin_billed"],["Collections","Bills of the month marked paid (by amount)","90%",35,"fin_collected"],["Books & compliance","GST, TDS and vendor payments filed by the due date","100%",30,""]],
+  "HR":[["Team discipline","Company on-time HQ login","90%",30,"hr_discipline"],["Work check-ins","Company work check-ins answered","90%",25,"hr_checkins"],["Hiring","Open positions filled by the target date","As planned",25,""],["People operations","Onboarding, exits and hand-overs done the same day","100%",20,""]],
+  "Founder's Office":[["Company delivery","Company tasks delivered by the due date","90%",35,"fo_ontime"],["Follow-through","Overdue tasks across the company","10 or fewer",30,"fo_overdue"],["CEO priorities","CEO's priority items closed in the month","100%",35,""]],
   "Influencer Marketing":[["Campaign delivery","Influencer tasks delivered by the due date","90%",40,"ontime"],["Output","Influencer tasks delivered in the month","As planned",30,"delivered"],["Quality","Work sent back for changes","2 or fewer",30,"sentback"]],
   "_":[["Timely delivery","Share of tasks delivered by the due date","90%",40,"ontime"],["Quality","Work sent back for changes","2 or fewer",30,"sentback"],["Ownership","Tasks updated on HQ the same day","Always",30,""]]
 };
 function kraTemplate(dept){const base=(KRA_TEMPLATES[dept]||KRA_TEMPLATES._).map(x=>x.slice());const i=base.reduce((bi,x,j)=>x[3]>base[bi][3]?j:bi,0);base[i][3]-=10;base.push(["Work discipline","Logged in to HQ on time (by the office day start)","95%",10,"discipline"]);return base}
-const hasKra=n=>{const p=person(n);return!!p&&p.role!=="ceo"&&p.role!=="client"&&!NON_DELIVERY.includes(p.dept)};
+const hasKra=n=>{const p=person(n);return!!p&&p.active!==false&&p.role!=="ceo"&&p.role!=="client"&&!["Leadership","Client"].includes(p.dept)};
 const canSetKra=n=>!!n&&S.canWrite&&hasKra(n)&&(role()==="ceo"||(role()==="hr"&&n!==S.me));
 function kraPeople(){
   const all=S.team.filter(p=>hasKra(p.name));
@@ -2123,11 +2129,22 @@ function autoData(key,n,m){
   if(key==="seo_kw"||key==="seo_traffic"){const cs=brandsAs(n,"seo"),f=key==="seo_kw"?"kw":"sessions";return fmtChg(pctChg(sumRep(cs,m,f),sumRep(cs,prev,f)))}
   if(key==="ads_results"){const cs=brandsAs(n,"pm");return fmtChg(pctChg(sumRep(cs,m,"results"),sumRep(cs,prev,"results")))}
   if(key==="ads_cpr"){const cs=brandsAs(n,"pm"),cpr=mm=>{const sp=sumRep(cs,mm,"spend"),rs=sumRep(cs,mm,"results");return sp&&rs?sp/rs:null};return fmtChg(pctChg(cpr(m),cpr(prev)))}
+  if(key==="fin_billed"||key==="fin_collected"){
+    if(!canSeeBills())return{v:"Visible to Finance and the CEO",n:null};
+    if(key==="fin_billed"){const cs=(S.checks||[]).filter(c=>String(c.billRequestedAt||"").slice(0,7)===m);if(!cs.length)return{v:"No bill requests yet",n:null};
+      const ok=cs.filter(c=>c.invoiced&&c.invoicedAt&&(new Date(c.invoicedAt)-new Date(c.billRequestedAt))<=2*864e5).length,x=Math.round(ok/cs.length*100);return{v:`${x}% (${ok}/${cs.length})`,n:x}}
+    const bs=(S.bills||[]).filter(b=>b.month===m),tot=bs.reduce((a,b)=>a+(+b.amount||0),0);if(!tot)return{v:"No bills this month",n:null};
+    const pd=bs.filter(b=>b.status==="Paid").reduce((a,b)=>a+(+b.amount||0),0),x=Math.round(pd/tot*100);return{v:`${x}% (${inr(pd)} of ${inr(tot)})`,n:x}}
+  if(key==="hr_discipline"||key==="hr_checkins"){const f=key==="hr_discipline"?"discipline":"checkins";
+    const vals=S.team.filter(x=>x.active!==false&&x.role!=="client"&&x.role!=="ceo"&&x.name!==n).map(x=>dayStats(x.name,m)?.[f]).filter(v=>v!=null&&!isNaN(v));
+    if(!vals.length)return{v:"No data yet",n:null};const x=Math.round(vals.reduce((a,b)=>a+ +b,0)/vals.length);return{v:`${x}% (${vals.length} people)`,n:x}}
+  if(key==="fo_ontime"){let tot=0,ok=0;for(const r of perfRows(m)){const d=r.done?.length||0;if(!d||r.rate==null)continue;tot+=d;ok+=Math.round(d*r.rate/100)}if(!tot)return{v:"Nothing delivered yet",n:null};const x=Math.round(ok/tot*100);return{v:`${x}% (${ok}/${tot})`,n:x}}
+  if(key==="fo_overdue"){if(m!==todayISO().slice(0,7))return{v:"Live count, current month only",n:null};const o=S.tasks.filter(t=>isOpen(t)&&flag(t).k.startsWith("Overdue")).length;return{v:String(o),n:o}}
   if(key==="bd_wins"){const w=S.leads.filter(l=>l.stage==="Won"&&(l.owner===n||l.by===n)&&String(l.wonOn||"").slice(0,7)===m).length;return{v:String(w),n:w}}
   if(key==="bd_pipeline"){const v=S.leads.filter(l=>(l.owner===n||l.by===n)&&!["Won","Lost"].includes(l.stage)).reduce((a,l)=>a+(+l.value||0),0);return{v:inr(v),n:v}}
   return null;
 }
-const LOWER_BETTER=["revisions","overdue","sentback","ads_cpr"];
+const LOWER_BETTER=["revisions","overdue","sentback","ads_cpr","fo_overdue"];
 // compare a KPI result with its target: met / close / missed (null = can't tell)
 function targetCheck(key,num,target){
   if(num==null||!target)return null;const tg=String(target).toLowerCase().replace(/,/g,"");
