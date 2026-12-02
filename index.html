@@ -540,6 +540,36 @@ tbody tr:hover td{background:color-mix(in srgb,var(--sunk) 55%,transparent)}
 
 .panel>.kpis{padding:16px 20px}
 main a:not([class]){color:var(--green);text-underline-offset:3px}
+
+/* ===== Refresh 2: icons, hero banner, calmer chips, theme switch ===== */
+.tabs .nl{display:inline-flex;align-items:center;gap:10px;min-width:0}
+.tabs .ni{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
+.tabs button[aria-current="page"] .ni{opacity:1}
+@media (max-width:1099px){.tabs .nl{gap:6px}.tabs .ni{width:15px;height:15px}}
+.themebtn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;color:var(--muted);box-shadow:var(--shadow-sm);flex:none}
+.themebtn:hover{color:var(--ink);background:var(--sunk)}
+.themebtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* hero banner on home screens: the page head that sits right above the number cards */
+main .wrap>.head:has(+ .kpis){position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(120% 140% at 0% 0%,#1d9d5a 0%,#0e7a43 45%,#0a4a2a 100%);color:#fff;border-radius:22px;padding:30px 32px 96px;align-items:flex-start}
+main .wrap>.head:has(+ .kpis)::after{content:"";position:absolute;z-index:-1;right:-80px;top:-140px;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(255,199,44,.32),transparent 62%)}
+main .wrap>.head:has(+ .kpis)::before{content:"";position:absolute;z-index:-1;inset:0;background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1.2px);background-size:18px 18px;mask-image:linear-gradient(90deg,transparent 40%,#000)}
+main .wrap>.head:has(+ .kpis) h1{color:#fff;font-size:34px}
+main .wrap>.head:has(+ .kpis) p{color:rgba(255,255,255,.82)}
+main .wrap>.head:has(+ .kpis) .eyebrow{color:#FFC72C}
+main .wrap>.head:has(+ .kpis) .btn.primary{background:#FFC72C;border-color:#FFC72C;color:#2B2000;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+main .wrap>.head:has(+ .kpis) .btn:not(.primary){background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff;box-shadow:none}
+main .wrap>.head:has(+ .kpis) select{background:rgba(255,255,255,.95);color:#14251C}
+main .wrap>.head:has(+ .kpis) .muted,main .wrap>.head:has(+ .kpis) label{color:rgba(255,255,255,.8)}
+main .wrap>.head:has(+ .kpis)+.kpis{margin-top:-82px;padding:0 20px;position:relative;z-index:1}
+main .wrap>.head:has(+ .kpis)+.kpis .kpi{box-shadow:var(--shadow-md)}
+@media (max-width:600px){main .wrap>.head:has(+ .kpis){padding:22px 18px 70px;border-radius:18px}main .wrap>.head:has(+ .kpis) h1{font-size:26px}main .wrap>.head:has(+ .kpis)+.kpis{padding:0 10px;margin-top:-74px}}
+main .wrap>.head:has(+ .kpis)+.kpis{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
+main .wrap>.head:has(+ .kpis) h1{line-height:1.1}
+@media (max-width:600px){.kpis>.kpi:last-child:nth-child(odd){grid-column:span 2}}
+/* calmer people chips inside alert panels */
+.panel.alert .body .chip.bad{background:var(--surface);color:var(--ink);border:1px solid var(--line)!important;box-shadow:var(--shadow-sm);font-weight:500}
+.panel.alert .body .chip.bad::before{background:var(--bad)}
+.panel.alert .body .chip.bad:hover{border-color:var(--bad)!important}
 /* sign-in: branded split screen */
 body:has(.authwrap) .top{display:none}
 .authwrap{position:fixed;inset:0;z-index:5;min-height:0;padding:0;display:grid;place-items:stretch;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:var(--bg);overflow:auto}
@@ -580,6 +610,7 @@ body:has(.authwrap) .top{display:none}
       <button class="bell" id="bellBtn" data-bell="1" hidden aria-label="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg><span id="bellCount" hidden></span></button>
       <button class="me" id="meBtn" data-whoami="1" hidden><span class="avatar" id="meAv"></span><span class="nm" id="meNm"></span></button>
       <button class="btn sm" id="viewAsBtn" data-viewas="1" hidden aria-label="View the app as someone else">👁 View as</button>
+      <button class="themebtn" id="themeBtn" data-themetoggle="1" aria-label="Switch light or dark mode" title="Light / dark"></button>
       <button class="btn sm" id="signoutBtn" data-signout="1" hidden>Sign out</button>
     </div>
     <nav class="tabs" id="nav" aria-label="Sections"></nav>
@@ -596,6 +627,14 @@ body:has(.authwrap) .top{display:none}
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script>
+
+/* light / dark switch, remembered per device */
+(()=>{const root=document.documentElement;let saved=null;try{saved=localStorage.getItem("abhq-theme")}catch(e){}
+ if(saved==="dark"||saved==="light")root.dataset.theme=saved;
+ const isDark=()=>root.dataset.theme?root.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;
+ const paint=()=>{const b=document.getElementById("themeBtn");if(b)b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${isDark()?"M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z":"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"}"/></svg>`};
+ document.addEventListener("click",e=>{if(!e.target.closest("[data-themetoggle]"))return;root.dataset.theme=isDark()?"light":"dark";try{localStorage.setItem("abhq-theme",root.dataset.theme)}catch(e){}paint()});
+ paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 
 (() => {
@@ -955,6 +994,8 @@ function tabsForBase(){
   if(canLinksTab())t.push(["links","Brand links"]);
   t.push(["done","Done"]);if(hasKra(me)||reportsTree(me).size>1)t.push(["kra",hasKra(me)&&reportsTree(me).size===1?"My KRA & KPI":"KRA & KPI"]);if(!prod)t.push(["how","How work moves"]);return t;
 }
+const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt"};
+const navIcon=k=>NAV_ICON[k]?`<svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAV_ICON_P[NAV_ICON[k]]}"/></svg>`:"";
 const NAV_GROUPS=[["Work",["overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","calendar","links","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","sop","vault","how"]],["More",null]];
 function tabCounts(){
   const c={},r=role(),me=S.me;
@@ -994,7 +1035,7 @@ function renderChrome(){
   const tabs=tabsFor();
   if(!tabs.find(t=>t[0]===S.tab))S.tab=tabs[0][0];
   const counts=tabCounts();
-  const tb=([k,l])=>`<button data-tab="${k}" ${S.tab===k?'aria-current="page"':""}>${l}${counts[k]?`<span class="count">${counts[k]}</span>`:""}</button>`;
+  const tb=([k,l])=>`<button data-tab="${k}" ${S.tab===k?'aria-current="page"':""}><span class="nl">${navIcon(k)}<span>${NAV_ICON[k]?String(l).replace(/^(🔒|₹)\s*/,""):l}</span></span>${counts[k]?`<span class="count">${counts[k]}</span>`:""}</button>`;
   if(S.isClient||S.portalPreview){$("#nav").innerHTML=tabs.map(tb).join("");return}
   const used=new Set();let html="";
   for(const[g,keys]of NAV_GROUPS){const ts=tabs.filter(t=>!used.has(t[0])&&(keys?keys.includes(t[0]):true));if(!ts.length)continue;ts.forEach(t=>used.add(t[0]));html+=`<div class="navgroup" aria-hidden="true">${g}</div>`+ts.map(tb).join("")}
