@@ -854,7 +854,10 @@ async function loadTable(t){
   if(t==="work_updates")q=q.gte("day",ws);
   if(t==="official_attendance")q=q.gte("day",ws);
   let data,error;try{({data,error}=await q)}catch(e){error=e}
-  if(error){console.warn(t,error);if(t==="kra_reviews"){S.kraReviews=[];return true}
+  if(error){console.warn(t,error);
+    {const ln={people:"allPeople",delivery_checks:"checks",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",work_updates:"workUpdates",official_attendance:"official",app_settings:"appSettings",posting_slots:"slots",client_feedback:"feedback",sop_acks:"sopAcks"}[t]||t;
+     if(Array.isArray(S[ln])&&S[ln].length){setSync("Reconnecting…",false);clearTimeout(reloadT[t]);reloadT[t]=setTimeout(async()=>{if(started&&await loadTable(t)){setSync("Live",true);render()}},10000);return true}}
+    if(t==="kra_reviews"){S.kraReviews=[];return true}
     if(t==="client_forms"){S.forms=[];return true}
     if(t==="client_links"){S.links=[];return true}
     if(t==="client_team"){S.clientTeam=[];return true}
@@ -949,10 +952,11 @@ let liveRetry=0,liveTimer=null,lastSync=Date.now();
 function connectLive(){
   if(!started||!sb)return;
   if(channel){try{sb.removeChannel(channel)}catch(e){}channel=null}
-  channel=sb.channel("abhq-live");
-  TABLES.forEach(t=>channel.on("postgres_changes",{event:"*",schema:"public",table:t},p=>{lastSync=Date.now();onLive(t,p)}));
-  channel.on("postgres_changes",{event:"INSERT",schema:"public",table:"chat_messages"},p=>onChatMessage(p.new));
-  channel.subscribe(st=>{
+  const ch=sb.channel("abhq-live");channel=ch;
+  TABLES.forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},p=>{lastSync=Date.now();onLive(t,p)}));
+  ch.on("postgres_changes",{event:"INSERT",schema:"public",table:"chat_messages"},p=>onChatMessage(p.new));
+  ch.subscribe(st=>{
+    if(ch!==channel)return; // an old connection we replaced: its "closed" signal is expected, not a drop
     if(st==="SUBSCRIBED"){if(liveRetry>0){catchUp();loadChat()}liveRetry=0;setSync("Live",true)}
     else if(st==="CHANNEL_ERROR"||st==="TIMED_OUT"||st==="CLOSED"){
       if(!started)return;
