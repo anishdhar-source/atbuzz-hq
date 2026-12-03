@@ -1884,7 +1884,7 @@ const calendarGaps=m=>S.posts.filter(p=>p.date?.slice(0,7)===m&&!["Scheduled","P
 async function makeFromCalendar(m,btn){
   if(blockedWrite())return;
   const posts=calendarGaps(m);if(!posts.length){toast("Every calendar post already has a design task");return}
-  btn.disabled=true;let made=0;
+  btn.disabled=true;let made=0;const given={};
   try{
     for(const p of posts){
       const type=TYPES.includes(p.format)?p.format:"Static",dept=["Reel","Motion"].includes(type)?"Video Editing":"Design";
@@ -1897,10 +1897,11 @@ async function makeFromCalendar(m,btn){
         log:[{at:stamp(),by:S.me,text:"created it from the content calendar"+(owner?` for ${owner}`:"")}]};
       const r=await insertTask(body);
       if(r.error){toast(errMsg(r.error,"Couldn't create design tasks"));break}
-      if(!r.skipped)made++;
+      if(!r.skipped){made++;if(r.row?.owner)given[r.row.owner]=(given[r.row.owner]||0)+1}
     }
   }finally{btn.disabled=false}
-  toast(`${made} design task${made===1?"":"s"} created from the calendar`);render();
+  const who=Object.entries(given).map(([k,v])=>first(k)+" "+v).join(", ");
+  toast(`${made} design task${made===1?"":"s"} created from the calendar${who?": "+who:""}`);render();
 }
 function deskText(from,to,label){
   const lines=[`*Design allocation · ${label}*`];
@@ -4751,9 +4752,10 @@ document.addEventListener("click",async e=>{
     if(blockedWrite())return;
     b.disabled=true;
     if(!owner&&DESK_DEPTS.includes(dept)&&deskLead())body.log[0].text="sent it to the Design desk";
-    const {error}=await insertTask(body);
+    const {error,row}=await insertTask(body);
     if(error){b.disabled=false;toast(errMsg(error,"Couldn't add the task."));return}
-    toast(`${body.id} added${owner&&owner!==S.me?" for "+owner:!owner&&DESK_DEPTS.includes(dept)&&deskLead()?" to the Design desk":""}`);closeDrawer();render();
+    const got=row?.owner||owner;
+    toast(`${row?.id||body.id} added${got&&got!==S.me?" for "+got+(!owner&&DESK_DEPTS.includes(dept)?" (auto-assigned, due "+fmtD(row?.due||body.due)+")":""):!got&&DESK_DEPTS.includes(dept)&&deskLead()?" to the Design desk":""}`);closeDrawer();render();
   }
 });
 document.addEventListener("input",e=>{const t=e.target;if(!t.closest?.('[aria-labelledby="dcb"]'))return;if(t.id==="cb-pq"){const q=t.value.toLowerCase();document.querySelectorAll(".cb-p").forEach(l=>l.hidden=!!q&&!l.dataset.pname.includes(q));return}calClash()});
