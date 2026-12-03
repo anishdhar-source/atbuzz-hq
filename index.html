@@ -2054,6 +2054,15 @@ function openLead(id){
       ${inp("Client contact","contactName")}
       ${inp("Phone","contactPhone","tel")}
       ${inp("Email","contactEmail","email","full")}
+      <div class="section-title" style="grid-column:1/-1">Implementation (so nothing is handed over verbally)</div>
+      ${inp("Kick-off call date","kickoffDate","date")}
+      ${inp("First content live by","goliveDate","date")}
+      ${inp("Contract term (months)","contractMonths","number","","e.g. 6")}
+      ${inp("Payment terms (Ops & Finance only)","paymentTerms","text","","e.g. advance by the 5th")}
+      ${inp("Monthly deliverables","deliverables","text","full","e.g. 12 static, 4 reels, 2 carousels, 1 shoot a quarter")}
+      ${inp("Brand handles and website","handles","text","full","e.g. instagram.com/brand · brand.com")}
+      ${inp("Who approves content at the client","approver","text","full","Name, role, phone / email")}
+      <div class="field full"><label for="ld-promises">Anything promised during the sale</label><textarea id="ld-promises" data-lk="promises" placeholder="Discounts, extra deliverables, timelines, special requests" ${can?"":"disabled"}>${v("promises")}</textarea></div>
       <div class="field full"><label for="ld-notes">Scope agreed and notes for Operations</label><textarea id="ld-notes" data-lk="notes" placeholder="e.g. 12 statics + 4 reels a month, 1 shoot a quarter, Meta ads ₹50k budget" ${can?"":"disabled"}>${v("notes")}</textarea></div>
     </div>
     ${l&&!locked&&admin&&S.canWrite?`<div class="section-title">Take over</div>
@@ -2061,6 +2070,7 @@ function openLead(id){
       <div class="form"><div class="field"><label for="cv-name">Client name in HQ</label><input id="cv-name" value="${v("company")}"></div><div class="field"><label for="cv-office">Office</label><select id="cv-office">${officeNames().map(o=>`<option ${o===(l.office||"Delhi")?"selected":""}>${o}</option>`).join("")}</select></div>
       <div class="field full"><label for="cv-am">Account Manager</label><select id="cv-am"><option value="">Choose…</option>${ams.map(a=>`<option>${esc(a)}</option>`).join("")}</select></div>
       <div class="field full" style="flex-direction:row;justify-content:flex-end"><button class="btn primary" data-convert="${esc(l._id)}">Create client and hand to AM</button></div></div>`:""}
+    ${l&&S.canWrite&&(canBD()||isAdminUI())?`<div class="section-title">Questions and answers</div><p class="muted" style="margin:0;font-size:13px">Operations asks here, Business Development answers here. Everything stays in writing with the deal.</p><div class="form" style="grid-template-columns:1fr auto"><div class="field"><input id="ld-qa" placeholder="Type a question or an answer"></div><div class="field" style="justify-content:flex-end"><button class="btn sm primary" data-leadqa="${esc(l._id)}">Post</button></div></div>`:""}
     ${l?`<div class="section-title">Activity</div><div class="log">${(l.log||[]).slice().reverse().map(x=>`<div><span class="muted mono">${esc(String(x.at).slice(5,16))}</span><span><b style="font-weight:600">${esc(x.by)}</b> ${esc(x.text)}</span></div>`).join("")||'<span class="muted">No activity yet.</span>'}</div>`:""}
   </div>
   <footer>${l&&role()==="ceo"&&S.canWrite?`<button class="btn ghost" data-dellead="${esc(l._id)}" style="color:var(--bad);margin-right:auto">Delete</button>`:""}<button class="btn" data-close="1">${can?"Cancel":"Close"}</button>${can?`<button class="btn primary" data-savelead="${esc(l?._id||"")}">${l?"Save":"Send to Operations"}</button>`:""}</footer></aside>`;
@@ -2072,6 +2082,9 @@ async function saveLead(id,btn){
   const f={};document.querySelectorAll(".drawer [data-lk]").forEach(el=>f[el.dataset.lk]=el.value.trim());
   f.services=[...document.querySelectorAll(".drawer [data-svc]")].filter(x=>x.checked).map(x=>x.dataset.svc).join(", ");
   if(!f.company){toast("Enter the client name");$("#ld-company").focus();return}
+  if(!l){const need=[["startDate","Start date"],["goliveDate","First content live by"],["deliverables","Monthly deliverables"],["contactName","Client contact"]].filter(([k])=>!f[k]);
+    if(need.length){toast("Please fill: "+need.map(x=>x[1]).join(", ")+". Operations needs these to start without a call.");const el=$("#ld-"+need[0][0]);el&&el.focus();return}}
+  f.contractMonths=f.contractMonths===""?null:+f.contractMonths;
   if(f.contactEmail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.contactEmail)){toast("That email doesn't look right");return}
   f.value=f.value===""?null:+f.value;
   btn.disabled=true;
@@ -4731,6 +4744,9 @@ document.addEventListener("click",async e=>{
   if(d.sharetoclient){if(blockedWrite())return;const p=S.posts.find(x=>x._id===d.sharetoclient);if(!p)return;
     const {data,error}=await sb.from("posts").update({status:"Client approval",int_approval:p.intApproval||todayISO()}).eq("id",p._id).select("*");
     if(error){toast(errMsg(error,"Couldn't move the post."));return}if(data&&data[0])applyRow("posts",data[0]);toast("Internally approved. The brand can now approve it.");openShareApproval(p._id);return}
+  if(d.leadqa){if(blockedWrite())return;const l=S.leads.find(x=>x._id===d.leadqa),t=$("#ld-qa")?.value.trim();if(!l||!t){toast("Type something first");return}
+    const log=[...(l.log||[]),{at:stamp(),by:S.me,text:"💬 "+t}].slice(-60);const {data,error}=await sb.from("leads").update({log}).eq("id",l._id).select("*");
+    if(error||!data?.length){toast(errMsg(error,"Couldn't post"));return}applyRow("leads",data[0]);openLead(l._id);toast("Posted");return}
   if(d.savepost){
     const p=S.posts.find(x=>x._id===d.savepost);const patch={};
     const st=$("#dp-status")?.value,me=$("#dp-media")?.value.trim(),u=$("#dp-url")?.value.trim();
