@@ -686,6 +686,10 @@ body:has(.authwrap) .top{display:none}
  document.addEventListener("click",e=>{if(!e.target.closest("[data-themetoggle]"))return;root.dataset.theme=isDark()?"light":"dark";try{localStorage.setItem("abhq-theme",root.dataset.theme)}catch(e){}paint()});
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
+/* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
+const HQ_BUILD="2026-12-04a";
+setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
+  if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
 (()=>{try{const id=new URLSearchParams(location.search).get("post");if(id){sessionStorage.setItem("abhq-deeppost",id);history.replaceState(null,"",location.pathname+location.hash)}}catch(e){}})();
 const postLink=id=>`${APP_HOME}?post=${encodeURIComponent(id)}`;
@@ -957,16 +961,23 @@ function connectLive(){
   ch.on("postgres_changes",{event:"INSERT",schema:"public",table:"chat_messages"},p=>onChatMessage(p.new));
   ch.subscribe(st=>{
     if(ch!==channel)return; // an old connection we replaced: its "closed" signal is expected, not a drop
-    if(st==="SUBSCRIBED"){if(liveRetry>0){catchUp();loadChat()}liveRetry=0;setSync("Live",true)}
+    if(st==="SUBSCRIBED"){if(liveRetry>0){catchUp();loadChat()}setSync("Live",true);
+      // only forget past failures once the connection has stayed up for a minute
+      clearTimeout(ch._healthy);ch._healthy=setTimeout(()=>{if(ch===channel)liveRetry=0},60000)}
     else if(st==="CHANNEL_ERROR"||st==="TIMED_OUT"||st==="CLOSED"){
       if(!started)return;
-      setSync("Reconnecting…",false);clearTimeout(liveTimer);
-      const wait=Math.min(60000,2000*2**liveRetry++);liveTimer=setTimeout(connectLive,wait);
+      setSync("Reconnecting…",false);clearTimeout(liveTimer);clearTimeout(ch._healthy);
+      const wait=Math.min(120000,3000*2**Math.min(6,liveRetry++))+Math.random()*2000;liveTimer=setTimeout(connectLive,wait);
     }
   });
 }
+let lastCatchUp=0,catchUpT=null;
 async function catchUp(){
   if(!started||S.isClient)return;
+  // a full reload at most once a minute, however often the connection flaps
+  const since=Date.now()-lastCatchUp;
+  if(since<60000){clearTimeout(catchUpT);catchUpT=setTimeout(catchUp,60000-since);return}
+  lastCatchUp=Date.now();
   const ok=(await Promise.all(TABLES.map(t=>loadTable(t).catch(()=>false)))).every(Boolean);
   if(ok){lastSync=Date.now();setSync("Live",true)}
   if(!S.drawer)render();
