@@ -620,6 +620,9 @@ main .wrap>.head:has(+ .kpis) h1{line-height:1.1}
 .share-box a.btn{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
 .mtask.flash{animation:flashcard 2.4s ease-out}
 @keyframes flashcard{0%,30%{box-shadow:0 0 0 4px var(--yellow)}100%{box-shadow:none}}
+.drive-box{background:var(--yellow-soft);border:1px solid color-mix(in srgb,var(--yellow) 60%,transparent);border-radius:12px;padding:10px 12px;gap:8px!important}
+.drive-box.ok{background:var(--ok-bg);border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
+.drive-box a.btn{align-self:flex-start;text-decoration:none;color:var(--ink)}
 /* sign-in: branded split screen */
 body:has(.authwrap) .top{display:none}
 .authwrap{position:fixed;inset:0;z-index:5;min-height:0;padding:0;display:grid;place-items:stretch;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:var(--bg);overflow:auto}
@@ -687,7 +690,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-04a";
+const HQ_BUILD="2026-12-05a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1304,6 +1307,7 @@ function vOverview(){
   ${kpiStrip(S.tasks,S.posts)}
   ${trendPanel()}
   ${coverPanel(true)}
+  ${driveGapPanel(S.tasks)}
   ${fbPanel(S.feedback||[])}
   ${idlePanel(idleWork)}
   ${idleBrandsPanel(idleBrands(false))}
@@ -1542,6 +1546,7 @@ function vToday(){
   ${kpiStrip(sc.tasks,sc.clients.length?sc.posts:null)}
   ${isOps(S.me)?idlePanel(S.tasks.filter(t=>isOpen(t)&&flag(t).stale))+idleBrandsPanel(idleBrands(false)):idleBrandsPanel(idleBrands(true))}
   ${coverPanel(false)}
+  ${driveGapPanel(sc.tasks)}
   ${fbPanel((S.feedback||[]).filter(f=>{const c=S.clients.find(x=>x.name===f.client);return isOps(S.me)||(c&&isAmOf(c,S.me))}))}
   ${postingTodayPanel(S.posts.filter(p=>{const c=S.clients.find(x=>x.name===p.client);return c&&isAmOf(c,S.me)}),"Your posts today")}
   <div class="grid2">
@@ -4301,6 +4306,25 @@ function vHow(){
 
 /* ---------- drawers ---------- */
 function closeDrawer(){S.drawer=null;$("#drawerHost").innerHTML=""}
+/* Drive saving: finished design, video, influencer and production work must live in the brand's Drive folder */
+const DRIVE_DEPTS=["Design","Video Editing","Influencer Marketing","Production"];
+const DRIVE_STAGES=["Internal review","Client approval","Done"];
+const isDriveLink=u=>/^https?:\/\/(drive|docs)\.google\.com\//i.test(String(u||"").trim());
+const needsDrive=t=>DRIVE_DEPTS.includes(t.dept)||t.type==="Shoot";
+function driveFolderFor(client,dept){
+  const kind=dept==="Influencer Marketing"?"influencer":"pics";
+  const ls=(S.links||[]).filter(l=>l.client===client);
+  const f=ls.find(l=>l.kind===kind)||ls.find(l=>l.kind==="main");
+  return f?{url:f.url,label:f.kind==="influencer"?"06_Influencer Marketing":f.kind==="pics"?"04_Pictures and Videos":"brand folder"}:null;
+}
+const driveMsg=t=>`Save the final ${t.dept==="Influencer Marketing"?"creator content":t.dept==="Production"||t.type==="Shoot"?"raw files":"file"} in ${t.client}'s Drive folder and paste the Google Drive link in Output link.`;
+function driveGapPanel(tasks){
+  const since=addDays(todayISO(),-60);
+  const list=tasks.filter(t=>needsDrive(t)&&DRIVE_STAGES.includes(t.status)&&!isDriveLink(t.output)&&String(t.doneOn||t.updatedAt||t.raised||"").slice(0,10)>=since)
+    .sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
+  if(!list.length)return"";
+  return`<section class="panel alert"><header><h2>📁 Not saved in Drive</h2><span class="muted">${list.length} finished piece${list.length>1?"s":""} with no Google Drive link · last 60 days</span></header><div class="items">${list.slice(0,10).map(t=>`<button class="item" data-task="${esc(t._id)}"><span class="stripe warn"></span><span class="t">${esc(t.title)}</span><span class="chip warn">${esc(t.status)}</span><span class="meta">${esc(t.client)} · ${esc(t.dept)} · ${esc(t.owner||"—")}${t.output?` · now: ${esc(linkHost?linkHost(t.output):t.output)}`:" · no link"}</span></button>`).join("")}${list.length>10?`<div class="muted" style="padding:10px 16px">…and ${list.length-10} more</div>`:""}</div></section>`;
+}
 function openTask(id,opts={}){
   const t=S.tasks.find(x=>x._id===id);if(!t)return;
   S.drawer={kind:"task",id};
@@ -4334,7 +4358,8 @@ function openTask(id,opts={}){
       ${full?ta("Brief: details, copy, format","brief"):ro("Brief",t.brief,"full")}
       ${full?inp("Reference / brief link","ref","text","full"):ro("Reference / brief link",t.ref,"full")}
       ${full?`<div class="field full"><label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="d-hide" ${t.clientHidden?"checked":""}> Hide this task from the client portal</label></div>`:""}
-      ${mode?inp("Output link","output","text","full"):ro("Output link",t.output,"full")}
+      ${needsDrive(t)?(()=>{const f=driveFolderFor(t.client,t.dept);const ok=isDriveLink(t.output);return`<div class="field full drive-box ${ok?"ok":""}"><div><b>${ok?"✓ Saved in Drive":"📁 Save the final file in Drive"}</b><span class="muted"> · required before review, client approval or Done</span></div>${f?`<a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">Open ${esc(t.client)} › ${esc(f.label)} ↗</a>`:`<span class="muted">This brand has no Drive folder linked yet. Ask Operations.</span>`}<span class="muted" style="font-size:12px">Upload there, right-click the file → Share → Copy link, and paste it below.</span></div>`})():""}
+      ${mode?inp(needsDrive(t)?"Output link (Google Drive)":"Output link","output","text","full"):ro("Output link",t.output,"full")}
       ${mode?ta("Remarks","remarks"):ro("Remarks",t.remarks,"full")}
       ${isMgr&&full?ta("Feedback for the owner (asking for changes adds a revision round)","feedback"):t.feedback?ro("Latest feedback",t.feedback,"full"):""}
     </div>
@@ -4733,8 +4758,10 @@ document.addEventListener("click",async e=>{
     const t=S.tasks.find(x=>x._id===d.id);if(!t)return;
     if(d.act==="move"){
       if(d.to==="Internal review"&&!t.output){openTask(t._id,{focus:"output"});toast("Add the output link, then set Status to Internal review");return}
+      if(needsDrive(t)&&DRIVE_STAGES.includes(d.to)&&!isDriveLink(t.output)){openTask(t._id,{focus:"output"});toast(driveMsg(t));return}
       const patch={status:d.to};if(d.to==="Done"){patch.doneOn=todayISO();patch.approvedBy=S.me}
       if(await saveTask(t._id,patch,`moved it to ${d.to}`))toast(`Moved to ${d.to}`)}
+    if((d.act==="toClient"||d.act==="done")&&needsDrive(t)&&!isDriveLink(t.output)){toast(`Not saved in Drive yet: ask ${first(t.owner||"the owner")} to upload the final file to ${t.client}'s Drive folder and paste the link.`);return}
     if(d.act==="toClient"){if(await saveTask(t._id,{status:"Client approval",approvedBy:S.me},"approved internally and sent to client"))toast("Sent to client")}
     if(d.act==="done"){if(await saveTask(t._id,{status:"Done",doneOn:todayISO(),approvedBy:S.me},"marked it Done")){toast("Marked done");if(S.drawer)closeDrawer()}}
     if(d.act==="changes"){const fb=$("#d-feedback")?.value.trim();if(!fb){$("#d-feedback")?.focus();toast("Write the feedback first");return}
@@ -4748,6 +4775,7 @@ document.addEventListener("click",async e=>{
     if(!changed.length){closeDrawer();return}
     if(patch.status==="Done"&&!t.doneOn)patch.doneOn=todayISO();
     if(patch.status==="Internal review"&&!(patch.output??t.output)){toast("Add the output link before sending for review");$("#d-output")?.focus();return}
+    if(needsDrive(t)&&DRIVE_STAGES.includes(patch.status??"")&&!isDriveLink(patch.output??t.output)){toast(`Paste the Google Drive link of the final file first. Use the "Open ${t.client} folder" button above.`);$("#d-output")?.focus();return}
     if(patch.status==="Blocked"&&!(patch.remarks??t.remarks)){toast("Write what is blocking you in Remarks");$("#d-remarks")?.focus();return}
     b.disabled=true;
     if(await saveTask(t._id,patch,"updated "+changed.join(", "))){toast("Saved");closeDrawer()}else b.disabled=false;
