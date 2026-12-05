@@ -690,7 +690,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-05b";
+const HQ_BUILD="2026-12-05c";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -797,7 +797,7 @@ const isShootTask=t=>t.dept==="Production"||t.type==="Shoot";
 function splitPeople(){S.team=S.allPeople.filter(p=>p.active!==false);S.former=S.allPeople.filter(p=>p.active===false&&p.role!=="client")}
 function setSync(text,live){const el=$("#sync");el.className="sync"+(live?" live":"");el.querySelector("span").textContent=text}
 const CFG=window.ABHQ_CONFIG||{};
-const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback"];
+const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback","designer_drive"];
 const camel=k=>k.replace(/_([a-z0-9])/g,(m,c)=>c.toUpperCase());
 const snakeK=k=>k.replace(/[A-Z]/g,m=>"_"+m.toLowerCase());
 function fromRow(r){const o={};for(const k in r){if(r[k]!==null)o[camel(k)]=r[k]}o._id=r.id;return o}
@@ -877,6 +877,7 @@ async function loadTable(t){
     if(t==="posting_slots"){S.slots=[];return true}
     if(t==="client_feedback"){S.feedback=[];return true}
     if(t==="sop_acks"){S.sopAcks=[];return true}
+    if(t==="designer_drive"){S.designerDrive=[];return true}
     if(["leaves","leads","kras","workdays","bills"].includes(t)){S[t]=[];return true}setSync("Couldn't load "+t,false);return false}
   const rows=data.map(fromRow);
   if(t==="people"){S.allPeople=rows;splitPeople()}
@@ -890,6 +891,7 @@ async function loadTable(t){
   else if(t==="kras")S.kras=rows;
   else if(t==="workdays")S.workdays=rows;
   else if(t==="bills")S.bills=rows;
+  else if(t==="designer_drive")S.designerDrive=rows;
   else if(t==="kra_reviews")S.kraReviews=rows;
   else if(t==="client_forms")S.forms=rows;
   else if(t==="client_links")S.links=rows;
@@ -915,6 +917,7 @@ function applyRow(t,row,removed){
   if(t==="sop_acks"){const k=r=>(r.sop_id??r.sopId)+"|"+r.person;const list=S.sopAcks.filter(x=>k(x)!==k(row));if(!removed)list.push(fromRow(row));S.sopAcks=list;return}
   if(t==="client_team"){const k=r=>r.client+"|"+r.person+"|"+r.role;const list=S.clientTeam.filter(x=>k(x)!==k(row));if(!removed)list.push(fromRow(row));S.clientTeam=list;return}
   const key=(t==="clients"||t==="offices")?"name":"id";
+  if(t==="designer_drive"){queueReload(t);return}
   const listName={people:"allPeople",clients:"clients",tasks:"tasks",posts:"posts",reports:"reports",delivery_checks:"checks",leaves:"leaves",leads:"leads",kras:"kras",workdays:"workdays",bills:"bills",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",offices:"offices",work_updates:"workUpdates",app_settings:"appSettings",sops:"sops",notes:"notes",client_feedback:"feedback"}[t];
   const list=S[listName].slice();
   const idx=list.findIndex(x=>(key==="name"?x.name:x._id)===row[key]);
@@ -1629,6 +1632,7 @@ function vMine(){
   const doing=mine.filter(t=>!waiting.includes(t));
   return`<div class="head"><div><div class="eyebrow">${esc(p?.position||"")} · ${esc(p?.office||"")}</div><h1>${esc(first(me))}'s ${isProduction(me)?"shoots":"tasks"}</h1><p>${doing.length} to do · ${waiting.length} waiting for approval · ${S.tasks.filter(t=>t.owner===me&&doneThisWeek(t)).length} done this week</p></div>${addBtn(isProduction(me)?"Plan a shoot":"Add my task")}</div>
   ${(()=>{const n=needsUpdate(me);return n.length?`<div class="notice" style="background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad)"><b>⏰ ${n.length} task${n.length>1?"s need":" needs"} an update.</b> Work with no update for ${STALE_DAYS}+ days turns red, and the CEO and Operations are notified. Move it along, add remarks, or mark it blocked so your manager knows.</div>`:""})()}
+  ${designerFolder(me,todayISO())?`<div class="notice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>📁 Your Drive folder for today</b><span class="muted">References from Account Managers land here, and you can keep work in progress here.</span>${refFolderBtn(me,todayISO())}</div>`:""}
   <div class="notice green">Add anything you are working on, for a client or for the team, and move it along as you go. Your Account Manager sees every change straight away.</div>
   ${doing.length?`<div class="mytasks">${doing.map(myCard).join("")}</div>`:`<section class="panel"><div class="empty">Nothing on your list. Add your first task with “Add my task”, or wait for one from your Account Manager.</div></section>`}
   ${waiting.length?`<section class="panel"><header><h2>Waiting for approval</h2><span class="muted">Your manager will approve or send back</span></header>${taskItems(waiting,"")}</section>`:""}`;
@@ -4325,6 +4329,16 @@ function driveGapPanel(tasks){
   if(!list.length)return"";
   return`<section class="panel alert"><header><h2>📁 Not saved in Drive</h2><span class="muted">${list.length} finished piece${list.length>1?"s":""} with no Google Drive link · last 60 days</span></header><div class="items">${list.slice(0,10).map(t=>`<button class="item" data-task="${esc(t._id)}"><span class="stripe warn"></span><span class="t">${esc(t.title)}</span><span class="chip warn">${esc(t.status)}</span><span class="meta">${esc(t.client)} · ${esc(t.dept)} · ${esc(t.owner||"—")}${t.output?` · now: ${esc(linkHost?linkHost(t.output):t.output)}`:" · no link"}</span></button>`).join("")}${list.length>10?`<div class="muted" style="padding:10px 16px">…and ${list.length-10} more</div>`:""}</div></section>`;
 }
+/* Designers' daily Drive folders: AMs upload references into the designer's folder for the day, then paste the link */
+function designerFolder(name,day){
+  if(!name)return null;const d=String(day||todayISO()).slice(0,10),rows=(S.designerDrive||[]).filter(r=>r.person===name);
+  const hit=rows.find(r=>r.kind==="day"&&String(r.day).slice(0,10)===d)||rows.find(r=>r.kind==="month"&&String(r.day).slice(0,7)===d.slice(0,7))||rows.find(r=>r.kind==="root");
+  return hit?{url:hit.url,exact:hit.kind==="day",label:hit.kind==="day"?fmtD(d):hit.kind==="month"?monthName(d.slice(0,7)):"main folder"}:null;
+}
+function refFolderBtn(name,day,why){
+  const f=designerFolder(name,day);if(!f)return"";
+  return`<a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" title="${esc(why||"")}">📁 ${esc(first(name))} › ${esc(f.label)} ↗</a>`;
+}
 function openTask(id,opts={}){
   const t=S.tasks.find(x=>x._id===id);if(!t)return;
   S.drawer={kind:"task",id};
@@ -4356,7 +4370,8 @@ function openTask(id,opts={}){
       ${full||deskM?inp("Due date","due","date"):ro("Due date",fmtD(t.due))}
       ${full||deskM?sel("Priority","priority",PRIS):ro("Priority",t.priority)}
       ${full?ta("Brief: details, copy, format","brief"):ro("Brief",t.brief,"full")}
-      ${full?inp("Reference / brief link","ref","text","full"):ro("Reference / brief link",t.ref,"full")}
+      ${isDesk(t)&&t.owner&&designerFolder(t.owner,t.raised)?`<div class="field full" style="flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap"><span class="muted" style="font-size:12.5px">References for this task:</span>${refFolderBtn(t.owner,t.raised,"Upload references here, then paste the Drive link below")}</div>`:""}
+      ${full?inp("Reference / brief link (Google Drive)","ref","text","full"):ro("Reference / brief link",t.ref,"full")}
       ${full?`<div class="field full"><label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="d-hide" ${t.clientHidden?"checked":""}> Hide this task from the client portal</label></div>`:""}
       ${needsDrive(t)?(()=>{const f=driveFolderFor(t.client,t.dept);const ok=isDriveLink(t.output);return`<div class="field full drive-box ${ok?"ok":""}"><div><b>${ok?"✓ Saved in Drive":"📁 Save the final file in Drive"}</b><span class="muted"> · required before review, client approval or Done</span></div>${f?`<a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">Open ${esc(t.client)} › ${esc(f.label)} ↗</a>`:`<span class="muted">This brand has no Drive folder linked yet. Ask Operations.</span>`}<span class="muted" style="font-size:12px">Upload there, right-click the file → Share → Copy link, and paste it below.</span></div>`})():""}
       ${mode?inp(needsDrive(t)?"Output link (Google Drive)":"Output link","output","text","full"):ro("Output link",t.output,"full")}
@@ -4440,20 +4455,27 @@ function openNew(){
     <div class="field"><label for="n-due" id="n-duelabel">Due date</label><input id="n-due" type="date" value="${addDays(todayISO(),isEmp?1:3)}"></div>
     <div class="field"><label for="n-pri">Priority</label><select id="n-pri">${PRIS.map((x,i)=>`<option ${i===1?"selected":""}>${x}</option>`).join("")}</select></div>
     <div class="field full"><label for="n-brief">Details</label><textarea id="n-brief" placeholder="${isEmp?"What you are doing and why":"Size, copy on creative, references, what good looks like"}"></textarea></div>
-    <div class="field full"><label for="n-ref">Reference / Drive link</label><input id="n-ref"></div>
+    <div class="field full"><label for="n-ref">Reference / Drive link</label><div id="n-refdrive" class="muted" style="font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"></div><input id="n-ref" placeholder="Upload references in the designer's folder for today, then paste the Drive link here"></div>
   </div>${isEmp?`<div class="notice green">Keep “Who does it” as you for your own work. Pick someone else to hand work to another team, for example SEO asking Website for new pages.</div>`:""}</div>
   <footer><button class="btn" data-close="1">Cancel</button><button class="btn primary" data-create="1">${isEmp?"Add task":"Create task"}</button></footer></aside>`;
   if(!isEmp)suggestOwner();
   $("#n-title").focus();
+}
+function refDriveHint(){
+  const box=$("#n-refdrive");if(!box)return;const d=$("#n-dept")?.value,c=S.clients.find(x=>x.name===$("#n-client")?.value);
+  if(!DESK_DEPTS.includes(d)){box.innerHTML="";return}
+  const who=$("#n-owner")?.value||c?.designer||"";
+  const btn=who?refFolderBtn(who,todayISO(),"Upload references here"):"";
+  box.innerHTML=btn?`<span>Upload references in today's folder:</span>${btn}${$("#n-owner")?.value?"":`<span>(brand's primary designer)</span>`}`:"";
 }
 function suggestOwner(){
   const c=S.clients.find(x=>x.name===$("#n-client")?.value),d=$("#n-dept")?.value,h=$("#n-hint");if(!h)return;
   if(!c){h.textContent="";return}
   const who=c[DEPT_FIELD[d]];
   const ow=$("#n-owner"),du=$("#n-due"),dl=$("#n-duelabel");
-  if(DESK_DEPTS.includes(d)&&!canDesk()){if(ow)ow.disabled=false;const pri=c.designer,bk=c.designer2;h.textContent=pri?`· leave on Auto (${first(pri)}${bk?", backup "+first(bk):""}) or pick a designer`:"· pick a designer, or leave on Auto";if(du){du.min=minDesignDue();if(!du.value||du.value<du.min)du.value=du.min}if(dl)dl.textContent=`Final delivery date (at least ${leadDays()} days ahead)`;return}
+  if(DESK_DEPTS.includes(d)&&!canDesk()){if(ow)ow.disabled=false;const pri=c.designer,bk=c.designer2;h.textContent=pri?`· leave on Auto (${first(pri)}${bk?", backup "+first(bk):""}) or pick a designer`:"· pick a designer, or leave on Auto";if(du)du.removeAttribute("min");if(dl)dl.textContent="Final delivery date";refDriveHint();return}
   if(ow)ow.disabled=false;if(du)du.removeAttribute("min");if(dl)dl.textContent="Due date";
-  if(DESK_DEPTS.includes(d)){ow.value="";h.textContent=who?`· leave on Auto (${first(who)}) or pick a designer`:"· pick a designer, or leave on Auto";return}
+  if(DESK_DEPTS.includes(d)){ow.value="";h.textContent=who?`· leave on Auto (${first(who)}) or pick a designer`:"· pick a designer, or leave on Auto";refDriveHint();return}
   if(who&&person(who)){$("#n-owner").value=who;h.textContent="· mapped for this client"}else h.textContent="";
 }
 function nextId(client,dept){
@@ -4803,7 +4825,7 @@ document.addEventListener("click",async e=>{
     const title=$("#n-title").value.trim();if(!title){$("#n-title").focus();toast("Give the task a name");return}
     if([...document.querySelectorAll(".drawer input,.drawer textarea")].some(x=>hasMedia(x.value))){openLinkBox(null,"Pictures and videos can't be saved in HQ.");return}
     const client=$("#n-client").value,dept=$("#n-dept").value,owner=$("#n-owner").value;
-    if(DESK_DEPTS.includes(dept)&&!canDesk()&&(!$("#n-due").value||$("#n-due").value<minDesignDue())){toast(`Design and video work needs at least ${leadDays()} days. Pick ${fmtD(minDesignDue())} or later. For something urgent, ask ${deskLead()?first(deskLead()):"Operations"}.`);$("#n-due").focus();return}
+    if(DESK_DEPTS.includes(dept)&&!$("#n-due").value){toast("Pick the delivery date");$("#n-due").focus();return}
     const id=nextId(client,dept);
     const c=S.clients.find(x=>x.name===client);
     const body={id,raised:todayISO(),client,am:c?.am||"",dept,type:$("#n-type").value,title,brief:$("#n-brief").value.trim(),ref:$("#n-ref").value.trim(),raisedBy:S.me,owner,due:$("#n-due").value,priority:$("#n-pri").value,status:"Requested",revision:0,
@@ -4862,7 +4884,8 @@ document.addEventListener("change",async e=>{
     sb.from("client_fees").upsert({client:c,monthly_fee:n}).select().then(({data,error})=>{if(error){toast(errMsg(error,"Couldn't save the fee"));return}S.fees=[...(S.fees||[]).filter(x=>x.client!==c),...(data||[{client:c,monthly_fee:n}])];toast(`${c}: ₹${n.toLocaleString("en-IN")} a month saved`);renderView()});return}
   if(el.id==="hx-from"){S.hoFrom=el.value;renderView();return}
   if(el.id==="v-client"){S.vaultF={...(S.vaultF||{}),client:el.value};renderView();return}
-  if(el.id==="n-client"||el.id==="n-dept"){if(role()!=="employee")suggestOwner();return}
+  if(el.id==="n-client"||el.id==="n-dept"){if(role()!=="employee")suggestOwner();refDriveHint();return}
+  if(el.id==="n-owner"){refDriveHint();return}
   if(el.dataset.pf){await updateClient(el.dataset.cname,{[el.dataset.pf]:el.checked});return}
   if(el.dataset.ofield){const f=el.dataset.ofield,v=el.type==="checkbox"?el.checked:f==="grace_min"?+el.value:el.value.trim();await saveOfficeField(el.dataset.oname,f,v);return}
   if(el.id==="my-tz"){const v=el.value.trim();tzDatalist();if(v&&!TZ_LIST.includes(v)){toast("Pick a time zone from the list");return}const {error}=await sb.rpc("set_my_timezone",{p_tz:v||null});if(error){toast(errMsg(error,"Couldn't save"));return}await loadTable("people");toast(v?`Time zone set to ${v}`:"Using your office's time zone");render();openAccount();return}
