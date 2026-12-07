@@ -154,6 +154,30 @@ tbody tr.click:hover td{background:var(--sunk)}
 .rowline{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px}
 
 .scrim{position:fixed;inset:0;background:rgba(4,20,12,.5);z-index:20}
+.rt{font-size:14.5px;line-height:1.6;color:var(--ink);overflow-wrap:anywhere}
+.rt p,.rt div{margin:0 0 .55em}.rt p:last-child{margin-bottom:0}
+.rt ul,.rt ol{margin:.2em 0 .6em;padding-left:1.4em}.rt li{margin:.15em 0}
+.rt h3{font-size:16px;margin:.6em 0 .3em}.rt h4{font-size:15px;margin:.5em 0 .25em}
+.rt blockquote{margin:.4em 0;padding:.2em .8em;border-left:3px solid var(--line);color:var(--muted)}
+.rt a{color:var(--accent,#0e7a43);text-decoration:underline;word-break:break-all}
+.rt img{display:block;max-width:100%;height:auto;border-radius:10px;margin:.5em 0;border:1px solid var(--line)}
+.brief-card{position:relative;border:1px solid var(--line);border-radius:12px;padding:12px 14px;max-height:240px;overflow:hidden;cursor:pointer;background:var(--surface)}
+.brief-card:hover,.brief-card:focus-visible{border-color:var(--accent,#0e7a43);outline:none}
+.brief-card.long:after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--surface))}
+.brief-card .empty{color:var(--muted);font-style:italic}
+.brief-open{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rt-wrap{border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;min-height:0}
+.rt-bar{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1;border-radius:12px 12px 0 0}
+.rt-bar button{border:1px solid transparent;background:none;color:var(--ink);border-radius:7px;padding:5px 9px;font-size:13.5px;cursor:pointer;min-width:32px}
+.rt-bar button:hover{background:var(--line)}.rt-bar .sep{width:1px;background:var(--line);margin:3px 2px}
+.rt-ed{padding:12px 14px;min-height:160px;outline:none;overflow:auto}
+.rt-ed:empty:before{content:attr(data-ph);color:var(--muted)}
+.bmodal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:41;width:min(860px,calc(100% - 24px));max-height:calc(100vh - 32px);background:var(--surface);border-radius:18px;display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(4,20,12,.35)}
+.bmodal header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:18px 20px 12px;border-bottom:1px solid var(--line)}
+.bmodal .bbody{padding:16px 20px;overflow:auto;flex:1;min-height:0}
+.bmodal .bbody .rt{font-size:15.5px;line-height:1.7}
+.bmodal footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
+.bmodal .rt-ed{min-height:300px}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,100%);background:var(--surface);z-index:21;display:flex;flex-direction:column;box-shadow:-10px 0 40px rgba(0,0,0,.25);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
 .drawer>header{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
 .drawer>header h2{font-size:20px}
@@ -690,7 +714,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-05c";
+const HQ_BUILD="2026-12-07a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1018,7 +1042,7 @@ function blockedWrite(){
 }
 async function saveTask(id,patch,logText){
   if(blockedWrite())return false;
-  if(Object.values(patch).some(hasMedia)){openLinkBox(null,"Pictures and videos can't be saved in HQ.");return false}
+  if(Object.entries(patch).some(([k,v])=>k!=="brief"&&hasMedia(v))){openLinkBox(null,"Pictures and videos can't be saved in HQ.");return false}
   const t=S.tasks.find(x=>x._id===id);
   const body={...patch};
   if(logText)body.log=[...(t?.log||[]),{at:stamp(),by:S.me,text:logText}].slice(-40);
@@ -1213,7 +1237,7 @@ function workFilters(tasks){
 function applyFilters(tasks){
   const f=S.filters,q=f.q.trim().toLowerCase();
   return tasks.filter(t=>{
-    if(q&&!`${t.id} ${t.title} ${t.client} ${t.owner} ${t.brief}`.toLowerCase().includes(q))return false;
+    if(q&&!`${t.id} ${t.title} ${t.client} ${t.owner} ${briefPlain(t.brief)}`.toLowerCase().includes(q))return false;
     if(f.dept&&t.dept!==f.dept)return false;
     if(f.owner&&t.owner!==f.owner)return false;
     if(f.client&&t.client!==f.client)return false;
@@ -1310,7 +1334,6 @@ function vOverview(){
   ${kpiStrip(S.tasks,S.posts)}
   ${trendPanel()}
   ${coverPanel(true)}
-  ${driveGapPanel(S.tasks)}
   ${fbPanel(S.feedback||[])}
   ${idlePanel(idleWork)}
   ${idleBrandsPanel(idleBrands(false))}
@@ -1549,7 +1572,6 @@ function vToday(){
   ${kpiStrip(sc.tasks,sc.clients.length?sc.posts:null)}
   ${isOps(S.me)?idlePanel(S.tasks.filter(t=>isOpen(t)&&flag(t).stale))+idleBrandsPanel(idleBrands(false)):idleBrandsPanel(idleBrands(true))}
   ${coverPanel(false)}
-  ${driveGapPanel(sc.tasks)}
   ${fbPanel((S.feedback||[]).filter(f=>{const c=S.clients.find(x=>x.name===f.client);return isOps(S.me)||(c&&isAmOf(c,S.me))}))}
   ${postingTodayPanel(S.posts.filter(p=>{const c=S.clients.find(x=>x.name===p.client);return c&&isAmOf(c,S.me)}),"Your posts today")}
   <div class="grid2">
@@ -1620,7 +1642,7 @@ function myCard(t){
   const next={"Requested":[["In progress","Start work"]],"In progress":mine?[["Done","Mark done"],["Internal review","Send for review"]]:[["Internal review","Send for review"]],"Blocked":[["In progress","Unblock"]],"On hold":[["In progress","Resume"]]}[t.status]||[];
   return`<article class="mtask ${flag(t).c}"><div class="rowline"><span class="mono">${esc(t.id)}</span><span class="pri ${t.priority?.startsWith("P1")?"p1":""}">${esc(t.priority||"")}</span>${flagChip(t)}${mine?`<span class="self">Added by me</span>`:""}</div>
   <h3>${esc(t.title)}</h3><div class="muted" style="font-size:13px">${esc(t.client)} · ${esc(t.type||t.dept)} · due <b>${fmtD(t.due)}</b>${mine?"":` · from ${esc(t.raisedBy||t.am)}`}</div>
-  ${t.brief?`<div class="brief">${esc(t.brief)}</div>`:mine?"":`<div class="notice warn">No brief yet. Ask ${esc(t.raisedBy||t.am||"your manager")}.</div>`}
+  ${t.brief?`<div class="brief" style="white-space:pre-line">${esc(briefPlain(t.brief))}</div>`:mine?"":`<div class="notice warn">No brief yet. Ask ${esc(t.raisedBy||t.am||"your manager")}.</div>`}
   ${t.feedback&&t.status==="In progress"?`<div class="notice">Changes asked: ${esc(t.feedback)}</div>`:""}
   <div>${statusChip(t.status)}</div>
   <div class="actions">${next.map(([to,l],i)=>`<button class="btn sm ${i===0?"primary":""}" data-act="move" data-to="${to}" data-id="${esc(t._id)}">${l}</button>`).join("")}${!["Blocked","Client approval","Internal review"].includes(t.status)?`<button class="btn sm" data-task="${esc(t._id)}" data-focus="remarks" data-block="1">I'm blocked</button>`:""}<button class="btn sm ghost" data-task="${esc(t._id)}">Open</button></div></article>`;
@@ -3671,13 +3693,14 @@ function insertLink(){
 }
 const isFileTransfer=dt=>!!dt&&([...(dt.types||[])].includes("Files")||(dt.files&&dt.files.length>0)||[...(dt.items||[])].some(i=>i.kind==="file"));
 document.addEventListener("paste",e=>{
+  if(e.target.closest?.(".rt-ed"))return;
   const dt=e.clipboardData;
   if(isFileTransfer(dt)){e.preventDefault();openLinkBox(e.target,"Pasting pictures or screenshots isn't allowed.");return}
   const txt=dt?.getData("text")||"";
   if(hasMedia(txt)){e.preventDefault();openLinkBox(e.target,"That pasted content is an embedded picture or video.")}
 },true);
-document.addEventListener("dragover",e=>{if(isFileTransfer(e.dataTransfer)){e.preventDefault();e.dataTransfer.dropEffect="none"}},true);
-document.addEventListener("drop",e=>{if(isFileTransfer(e.dataTransfer)){e.preventDefault();e.stopPropagation();openLinkBox(e.target,"Dropping pictures or videos isn't allowed.")}},true);
+document.addEventListener("dragover",e=>{if(e.target.closest?.(".rt-ed"))return;if(isFileTransfer(e.dataTransfer)){e.preventDefault();e.dataTransfer.dropEffect="none"}},true);
+document.addEventListener("drop",e=>{if(e.target.closest?.(".rt-ed"))return;if(isFileTransfer(e.dataTransfer)){e.preventDefault();e.stopPropagation();openLinkBox(e.target,"Dropping pictures or videos isn't allowed.")}},true);
 document.addEventListener("click",e=>{const b=e.target.closest("[data-linkclose],[data-linkinsert]");if(!b)return;e.stopPropagation();if(b.dataset.linkinsert)insertLink();else closeLinkBox()},true);
 document.addEventListener("keydown",e=>{if(!$("#linkBoxHost"))return;if(e.key==="Escape"){e.stopPropagation();closeLinkBox()}else if(e.key==="Enter"&&e.target.closest?.("#linkBoxHost")){e.preventDefault();e.stopPropagation();insertLink()}},true);
 
@@ -4339,6 +4362,139 @@ function refFolderBtn(name,day,why){
   const f=designerFolder(name,day);if(!f)return"";
   return`<a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" title="${esc(why||"")}">📁 ${esc(first(name))} › ${esc(f.label)} ↗</a>`;
 }
+/* ===== Task brief: rich text, readable view, popup ===== */
+const RT_TAGS=new Set(["B","STRONG","I","EM","U","S","STRIKE","P","BR","DIV","UL","OL","LI","H3","H4","BLOCKQUOTE","A","IMG"]);
+const isRich=v=>/<\/?(p|br|div|b|strong|i|em|u|s|ul|ol|li|a|img|h3|h4|blockquote)\b[^>]*>/i.test(String(v||""));
+function rtUrl(u,img){u=String(u||"").trim();if(img&&/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(u))return u;return /^(https?:\/\/|mailto:)/i.test(u)?u:""}
+function cleanRich(html){
+  const doc=new DOMParser().parseFromString(`<body>${html||""}</body>`,"text/html");
+  const URLRX=/https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g;
+  const walk=node=>{[...node.childNodes].forEach(ch=>{
+    if(ch.nodeType===3){if(!ch.parentElement?.closest("a")&&URLRX.test(ch.nodeValue)){URLRX.lastIndex=0;const frag=doc.createDocumentFragment();let last=0,m;const txt=ch.nodeValue;
+      while((m=URLRX.exec(txt))){frag.append(txt.slice(last,m.index));const a=doc.createElement("a");a.setAttribute("href",m[0]);a.setAttribute("target","_blank");a.setAttribute("rel","noopener noreferrer");a.textContent=shortUrl(m[0]);frag.append(a);last=m.index+m[0].length}
+      frag.append(txt.slice(last));ch.replaceWith(frag)}URLRX.lastIndex=0;return}
+    if(ch.nodeType!==1){ch.remove();return}
+    const tag=ch.tagName;
+    if(!RT_TAGS.has(tag)){if(/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|TEMPLATE|SVG|MATH|LINK|META|TITLE|NOSCRIPT|FORM|INPUT|BUTTON|SELECT|TEXTAREA)$/.test(tag)){ch.remove();return}walk(ch);ch.replaceWith(...ch.childNodes);return}
+    const keep={};
+    if(tag==="A"){const h=rtUrl(ch.getAttribute("href"));if(h)keep.href=h}
+    if(tag==="IMG"){const u=rtUrl(ch.getAttribute("src"),true);if(!u){ch.remove();return}keep.src=u;keep.alt=(ch.getAttribute("alt")||"").slice(0,120);keep.loading="lazy"}
+    [...ch.attributes].forEach(a=>ch.removeAttribute(a.name));
+    Object.entries(keep).forEach(([k,v])=>ch.setAttribute(k,v));
+    if(tag==="A"&&keep.href){ch.setAttribute("target","_blank");ch.setAttribute("rel","noopener noreferrer")}
+    walk(ch)})};
+  walk(doc.body);
+  for(let i=0;i<3;i++)doc.body.querySelectorAll("b,strong,i,em,u,s,strike,a,p,div,li,h3,h4,blockquote,ul,ol").forEach(el=>{if(!el.textContent.replace(/\u00a0/g," ").trim()&&!el.querySelector("img,br"))el.remove()});
+  return doc.body.innerHTML.replace(/(<p><br><\/p>\s*)+$/,"").replace(/^(\s*<p><br><\/p>)+/,"").trim();
+}
+const shortUrl=u=>{const l=u.replace(/^https?:\/\/(www\.)?/i,"");return l.length>52?l.slice(0,49)+"…":l};
+const linkifyBrief=t=>esc(t).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g,(m)=>{const raw=m.replace(/&amp;/g,"&");return`<a href="${m}" target="_blank" rel="noopener noreferrer" title="${m}">${esc(shortUrl(raw))}</a>`});
+function plainBriefHtml(v){
+  let t=String(v||"").replace(/\r/g,"").trim();if(!t)return"";
+  // put each point on its own line: "1st Ref:", "2nd Ref Image:", "1." / "2)" and bullets that sit mid-line
+  t=t.replace(/[ \t]+(?=\d{1,2}(?:st|nd|rd|th)\b[^:\n]{0,30}:)/gi,"\n").replace(/[ \t]+(?=\d{1,2}[.)]\s)/g,"\n").replace(/[ \t]+(?=[•▪◦·]\s)/g,"\n");
+  return t.split(/\n/).map(l=>l.trim()).reduce((a,l)=>{if(!l){if(a.length&&a[a.length-1]!=="")a.push("");}else a.push(l);return a},[]).filter(l=>l!=="").map(l=>`<p>${linkifyBrief(l)}</p>`).join("");
+}
+const renderBrief=v=>isRich(v)?cleanRich(v):plainBriefHtml(v);
+function briefPlain(v){
+  if(!v)return"";
+  const d=new DOMParser().parseFromString(`<body>${String(renderBrief(v)).replace(/<(br|\/p|\/li|\/div|\/h3|\/h4)\b[^>]*>/gi,m=>m+"\n").replace(/<img\b[^>]*>/gi," [picture] ")}</body>`,"text/html");
+  return (d.body.textContent||"").replace(/\n{2,}/g,"\n").trim();
+}
+const briefEmpty=h=>!String(h||"").replace(/<br\s*\/?>|<\/?(p|div)>|&nbsp;|\s/gi,"")&&!/<img/i.test(h||"");
+const BRIEF_MAX=900000;
+function rtEditor(id,html,ph){
+  return`<div class="rt-wrap" data-rtwrap="${id}"><div class="rt-bar" role="toolbar" aria-label="Formatting">
+    <button type="button" data-rt="bold" title="Bold (Ctrl+B)"><b>B</b></button><button type="button" data-rt="italic" title="Italic (Ctrl+I)"><i>I</i></button><button type="button" data-rt="underline" title="Underline (Ctrl+U)"><u>U</u></button><button type="button" data-rt="strikeThrough" title="Strike through"><s>S</s></button>
+    <span class="sep"></span><button type="button" data-rt="h3" title="Heading">H</button><button type="button" data-rt="insertUnorderedList" title="Bullet list">• List</button><button type="button" data-rt="insertOrderedList" title="Numbered list">1. List</button><button type="button" data-rt="quote" title="Quote">❝</button>
+    <span class="sep"></span><button type="button" data-rt="link" title="Add or edit a link (Ctrl+K)">🔗 Link</button><button type="button" data-rt="unlink" title="Remove link">Unlink</button>
+    <span class="sep"></span><button type="button" data-rt="image" title="Insert a picture from your computer (or paste / drop one)">🖼 Picture</button><button type="button" data-rt="imagelink" title="Insert a picture from a link (Google Drive or web)">🖼 From link</button>
+    <span class="sep"></span><button type="button" data-rt="removeFormat" title="Clear formatting">Clear</button>
+  </div><div class="rt-ed rt" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" data-ph="${esc(ph||"Write the brief…")}">${html||""}</div><input type="file" accept="image/*" hidden data-rtfile="${id}" multiple></div>`;
+}
+const driveImg=u=>{const m=String(u).match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/);return m?`https://drive.google.com/thumbnail?id=${m[1]}&sz=w1600`:u};
+function shrinkImage(file){return new Promise((res,rej)=>{
+  if(!/^image\//.test(file.type)){rej(new Error("Not a picture"));return}
+  const fr=new FileReader();fr.onerror=()=>rej(fr.error);fr.onload=()=>{const im=new Image();im.onerror=()=>rej(new Error("Can't read that picture"));im.onload=()=>{
+    let w=im.naturalWidth,h=im.naturalHeight;const max=1100;if(w>max||h>max){const k=max/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k)}
+    const c=document.createElement("canvas");let q=.72,out="";
+    for(let i=0;i<6;i++){c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);out=c.toDataURL("image/jpeg",q);if(out.length<190000)break;q=Math.max(.4,q-.1);w=Math.round(w*.82);h=Math.round(h*.82)}
+    res(out)};im.src=fr.result};fr.readAsDataURL(file)})}
+let rtRange=null;
+const rtSave=ed=>{const sel=getSelection();if(sel.rangeCount&&ed.contains(sel.anchorNode))rtRange=sel.getRangeAt(0).cloneRange()};
+const rtRestore=ed=>{ed.focus();if(rtRange&&ed.contains(rtRange.startContainer)){const sel=getSelection();sel.removeAllRanges();sel.addRange(rtRange)}};
+async function rtInsertFiles(ed,files){
+  const imgs=[...files].filter(f=>/^image\//.test(f.type));if(!imgs.length){toast("Only pictures can go in the brief. Share other files as a Drive link.");return}
+  for(const f of imgs){try{const src=await shrinkImage(f);rtRestore(ed);document.execCommand("insertHTML",false,`<img src="${src}" alt="${esc(f.name||"picture")}"><p><br></p>`);rtSave(ed)}catch(e){toast(e.message||"Couldn't add that picture")}}
+  if(ed.innerHTML.length>BRIEF_MAX)toast("The brief is getting very large. Use fewer pictures, or share the rest as a Drive link.");
+}
+function rtCmd(ed,cmd){
+  rtRestore(ed);
+  if(cmd==="h3"){const cur=document.queryCommandValue("formatBlock").toLowerCase();document.execCommand("formatBlock",false,cur==="h3"?"p":"h3")}
+  else if(cmd==="quote"){const cur=document.queryCommandValue("formatBlock").toLowerCase();document.execCommand("formatBlock",false,cur==="blockquote"?"p":"blockquote")}
+  else if(cmd==="link"){
+    const sel=getSelection(),a=sel.anchorNode&&(sel.anchorNode.nodeType===1?sel.anchorNode:sel.anchorNode.parentElement)?.closest("a");
+    let url=prompt(a?"Edit the link (leave empty to remove it)":"Paste the link (https://…)",a?a.getAttribute("href"):"https://");
+    if(url===null)return;url=url.trim();
+    if(a&&!url){const r=document.createRange();r.selectNodeContents(a);sel.removeAllRanges();sel.addRange(r);document.execCommand("unlink");return}
+    if(!/^https?:\/\//i.test(url)&&!/^mailto:/i.test(url))url=/^[\w.-]+\.[a-z]{2,}/i.test(url)?"https://"+url:"";
+    if(!url){toast("Paste a full link starting with https://");return}
+    if(a){a.setAttribute("href",url);return}
+    if(sel.isCollapsed)document.execCommand("insertHTML",false,`<a href="${esc(url)}">${esc(shortUrl(url))}</a>&nbsp;`);else document.execCommand("createLink",false,url);
+  }
+  else if(cmd==="imagelink"){let url=prompt("Paste the picture's link (Google Drive picture set to \"Anyone with the link\", or any image link)","https://");if(!url)return;url=url.trim();if(!/^https:\/\//i.test(url)){toast("The link must start with https://");return}
+    document.execCommand("insertHTML",false,`<img src="${esc(driveImg(url))}" alt="picture"><p><br></p>`)}
+  else if(cmd==="image"){$(`[data-rtfile="${ed.id}"]`)?.click();return}
+  else document.execCommand(cmd,false,null);
+  rtSave(ed);
+}
+const rtValue=ed=>{const h=cleanRich(ed.innerHTML);return briefEmpty(h)?"":h};
+document.addEventListener("mousedown",e=>{if(e.target.closest(".rt-bar button"))e.preventDefault()});
+document.addEventListener("click",e=>{const b=e.target.closest(".rt-bar [data-rt]");if(!b)return;e.preventDefault();e.stopPropagation();const ed=b.closest(".rt-wrap").querySelector(".rt-ed");rtCmd(ed,b.dataset.rt)},true);
+document.addEventListener("change",e=>{const f=e.target.closest?.("[data-rtfile]");if(!f)return;const ed=document.getElementById(f.dataset.rtfile);if(ed&&f.files.length)rtInsertFiles(ed,f.files);f.value=""});
+document.addEventListener("selectionchange",()=>{const ed=document.activeElement?.closest?.(".rt-ed");if(ed)rtSave(ed)});
+document.addEventListener("focusin",e=>{if(e.target.closest?.(".rt-ed"))try{document.execCommand("defaultParagraphSeparator",false,"p")}catch(_){}});
+document.addEventListener("keydown",e=>{const ed=e.target.closest?.(".rt-ed");if(!ed)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();rtCmd(ed,"link")}});
+document.addEventListener("paste",e=>{const ed=e.target.closest?.(".rt-ed");if(!ed)return;e.preventDefault();e.stopImmediatePropagation();const dt=e.clipboardData;
+  const files=[...(dt?.files||[])];if(files.length){rtInsertFiles(ed,files);return}
+  const html=dt?.getData("text/html");if(html){document.execCommand("insertHTML",false,cleanRich(html.replace(/<img\b[^>]*src=["']?(?!https:|data:image)[^>]*>/gi,"")));return}
+  const txt=dt?.getData("text/plain")||"";document.execCommand("insertHTML",false,plainBriefHtml(txt)||"")},true);
+document.addEventListener("drop",e=>{const ed=e.target.closest?.(".rt-ed");if(!ed)return;const fs=e.dataTransfer?.files;if(fs&&fs.length){e.preventDefault();e.stopImmediatePropagation();ed.focus();rtInsertFiles(ed,fs)}},true);
+document.addEventListener("dragover",e=>{if(e.target.closest?.(".rt-ed")){e.preventDefault();e.stopImmediatePropagation()}},true);
+
+function briefCard(t){
+  const html=renderBrief(t.brief);
+  return`<div class="field full"><div class="brief-open"><label style="margin:0">Brief</label><button type="button" class="btn sm" data-openbrief="${esc(t._id)}">${canEditTask(t)==="full"?"✎ Open &amp; edit":"Open full brief"}</button></div>
+  <div class="brief-card rt" data-openbrief="${esc(t._id)}" tabindex="0" role="button" aria-label="Open the full brief" title="Click to open the full brief">${html||`<span class="empty">No brief yet.${canEditTask(t)==="full"?" Click to write one.":""}</span>`}</div></div>`;
+}
+function openBrief(id,edit){
+  const t=S.tasks.find(x=>x._id===id);if(!t)return;
+  const can=canEditTask(t)==="full";edit=edit&&can;
+  $("#briefHost")?.remove();
+  const host=document.createElement("div");host.id="briefHost";
+  host.innerHTML=`<div class="scrim" data-briefclose="1" style="z-index:40"></div><div class="bmodal" role="dialog" aria-modal="true" aria-labelledby="bm-t">
+  <header><div style="min-width:0"><div class="eyebrow">${esc(t.id)} · ${esc(t.client)}${t.owner?` · ${esc(first(t.owner))}`:""}</div><h2 id="bm-t" style="margin:4px 0 0;font-size:20px">Brief: ${esc(t.title)}</h2></div><button class="btn ghost" data-briefclose="1" aria-label="Close">✕</button></header>
+  <div class="bbody">${edit?rtEditor("bm-ed",renderBrief(t.brief),"Write the brief: what to make, size, copy, references (links and pictures)…"):`<div class="rt">${renderBrief(t.brief)||'<p class="muted">No brief yet.</p>'}</div>`}</div>
+  <footer>${edit?`<span class="muted" style="margin-right:auto;font-size:12.5px;align-self:center">Paste or drop pictures straight in · Ctrl+B bold · Ctrl+K link · Ctrl+click a link to open it</span><button class="btn" data-briefclose="1">Cancel</button><button class="btn primary" data-briefsave="${esc(t._id)}">Save brief</button>`:`${can?`<button class="btn" data-briefedit="${esc(t._id)}">✎ Edit</button>`:""}<button class="btn primary" data-briefclose="1">Close</button>`}</footer></div>`;
+  document.body.appendChild(host);
+  setTimeout(()=>{const ed=$("#bm-ed");if(ed){ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r)}else host.querySelector("[data-briefclose].btn.primary,[data-briefclose]")?.focus()},30);
+}
+const closeBrief=()=>{$("#briefHost")?.remove()};
+document.addEventListener("click",async e=>{
+  const lk=e.target.closest(".rt-ed a[href]");if(lk&&(e.ctrlKey||e.metaKey)){e.preventDefault();e.stopPropagation();window.open(lk.href,"_blank","noopener");return}
+  if(e.target.closest("#briefHost .rt:not(.rt-ed) a[href],.brief-card a[href]")){e.stopPropagation();return} // links open normally
+  const c=e.target.closest("[data-briefclose]");if(c){e.stopPropagation();closeBrief();return}
+  const o=e.target.closest("[data-openbrief]");if(o){e.stopPropagation();openBrief(o.dataset.openbrief,true);return}
+  const ed=e.target.closest("[data-briefedit]");if(ed){e.stopPropagation();openBrief(ed.dataset.briefedit,true);return}
+  const sv=e.target.closest("[data-briefsave]");if(sv){e.stopPropagation();const t=S.tasks.find(x=>x._id===sv.dataset.briefsave);if(!t)return;
+    const v=rtValue($("#bm-ed"));if(v.length>BRIEF_MAX){toast("The brief is too large. Remove a picture or two, or share them as a Drive link.");return}
+    if(v===(t.brief||"")){closeBrief();return}
+    sv.disabled=true;if(await saveTask(t._id,{brief:v},"updated the brief")){closeBrief();toast("Brief saved");const card=document.querySelector(`.drawer .brief-card[data-openbrief="${CSS.escape(t._id)}"]`);const nt=S.tasks.find(x=>x._id===t._id);if(card&&nt){card.innerHTML=renderBrief(nt.brief)||'<span class="empty">No brief yet.</span>';markLong(card)}}else sv.disabled=false;return}
+},true);
+document.addEventListener("keydown",e=>{if(!$("#briefHost"))return;if(e.key==="Escape"){e.stopPropagation();e.preventDefault();closeBrief();return}
+  const card=e.target.closest?.(".brief-card");if(card&&(e.key==="Enter"||e.key===" ")){e.preventDefault();card.click()}},true);
+document.addEventListener("keydown",e=>{const card=e.target.closest?.(".brief-card");if(card&&!$("#briefHost")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();card.click()}});
+const markLong=el=>{requestAnimationFrame(()=>el.classList.toggle("long",el.scrollHeight>el.clientHeight+4))};
 function openTask(id,opts={}){
   const t=S.tasks.find(x=>x._id===id);if(!t)return;
   S.drawer={kind:"task",id};
@@ -4369,12 +4525,10 @@ function openTask(id,opts={}){
       ${full||deskM?sel("Owner","owner",ownerOpts):ro("Owner",t.owner||"—")}
       ${full||deskM?inp("Due date","due","date"):ro("Due date",fmtD(t.due))}
       ${full||deskM?sel("Priority","priority",PRIS):ro("Priority",t.priority)}
-      ${full?ta("Brief: details, copy, format","brief"):ro("Brief",t.brief,"full")}
+      ${briefCard(t)}
       ${isDesk(t)&&t.owner&&designerFolder(t.owner,t.raised)?`<div class="field full" style="flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap"><span class="muted" style="font-size:12.5px">References for this task:</span>${refFolderBtn(t.owner,t.raised,"Upload references here, then paste the Drive link below")}</div>`:""}
       ${full?inp("Reference / brief link (Google Drive)","ref","text","full"):ro("Reference / brief link",t.ref,"full")}
       ${full?`<div class="field full"><label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="d-hide" ${t.clientHidden?"checked":""}> Hide this task from the client portal</label></div>`:""}
-      ${needsDrive(t)?(()=>{const f=driveFolderFor(t.client,t.dept);const ok=isDriveLink(t.output);return`<div class="field full drive-box ${ok?"ok":""}"><div><b>${ok?"✓ Saved in Drive":"📁 Save the final file in Drive"}</b><span class="muted"> · required before review, client approval or Done</span></div>${f?`<a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">Open ${esc(t.client)} › ${esc(f.label)} ↗</a>`:`<span class="muted">This brand has no Drive folder linked yet. Ask Operations.</span>`}<span class="muted" style="font-size:12px">Upload there, right-click the file → Share → Copy link, and paste it below.</span></div>`})():""}
-      ${mode?inp(needsDrive(t)?"Output link (Google Drive)":"Output link","output","text","full"):ro("Output link",t.output,"full")}
       ${mode?ta("Remarks","remarks"):ro("Remarks",t.remarks,"full")}
       ${isMgr&&full?ta("Feedback for the owner (asking for changes adds a revision round)","feedback"):t.feedback?ro("Latest feedback",t.feedback,"full"):""}
     </div>
@@ -4388,6 +4542,7 @@ function openTask(id,opts={}){
   const focusEl=opts.focus&&$("#d-"+opts.focus);
   if(opts.block&&$("#d-status")&&[...$("#d-status").options].some(o=>o.value==="Blocked"))$("#d-status").value="Blocked";
   (focusEl||$(".drawer .btn.ghost")).focus();
+  document.querySelectorAll(".drawer .brief-card").forEach(markLong);
 }
 function approvalMsgs(p){
   const when=fmtD(p.date)+(p.postTime?` at ${t12(p.postTime)}`:""),what=[p.platform,p.format].filter(Boolean).join(" "),cap=String(p.caption||"").trim().slice(0,140);
@@ -4454,7 +4609,7 @@ function openNew(){
     <div class="field"><label for="n-owner">Who does it <span class="muted" id="n-hint"></span></label><select id="n-owner"><option value="">Auto: brand's designer (primary, then backup)</option>${owners.map(o=>`<option value="${esc(o)}" ${isEmp&&o===me?"selected":""}>${esc(o)}${isEmp&&o===me?" (me)":""}</option>`).join("")}</select></div>
     <div class="field"><label for="n-due" id="n-duelabel">Due date</label><input id="n-due" type="date" value="${addDays(todayISO(),isEmp?1:3)}"></div>
     <div class="field"><label for="n-pri">Priority</label><select id="n-pri">${PRIS.map((x,i)=>`<option ${i===1?"selected":""}>${x}</option>`).join("")}</select></div>
-    <div class="field full"><label for="n-brief">Details</label><textarea id="n-brief" placeholder="${isEmp?"What you are doing and why":"Size, copy on creative, references, what good looks like"}"></textarea></div>
+    <div class="field full"><label for="n-brief">Brief</label>${rtEditor("n-brief","",isEmp?"What you are doing and why":"Size, copy on creative, references, what good looks like")}</div>
     <div class="field full"><label for="n-ref">Reference / Drive link</label><div id="n-refdrive" class="muted" style="font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"></div><input id="n-ref" placeholder="Upload references in the designer's folder for today, then paste the Drive link here"></div>
   </div>${isEmp?`<div class="notice green">Keep “Who does it” as you for your own work. Pick someone else to hand work to another team, for example SEO asking Website for new pages.</div>`:""}</div>
   <footer><button class="btn" data-close="1">Cancel</button><button class="btn primary" data-create="1">${isEmp?"Add task":"Create task"}</button></footer></aside>`;
@@ -4779,11 +4934,8 @@ document.addEventListener("click",async e=>{
   if(d.act){
     const t=S.tasks.find(x=>x._id===d.id);if(!t)return;
     if(d.act==="move"){
-      if(d.to==="Internal review"&&!t.output){openTask(t._id,{focus:"output"});toast("Add the output link, then set Status to Internal review");return}
-      if(needsDrive(t)&&DRIVE_STAGES.includes(d.to)&&!isDriveLink(t.output)){openTask(t._id,{focus:"output"});toast(driveMsg(t));return}
       const patch={status:d.to};if(d.to==="Done"){patch.doneOn=todayISO();patch.approvedBy=S.me}
       if(await saveTask(t._id,patch,`moved it to ${d.to}`))toast(`Moved to ${d.to}`)}
-    if((d.act==="toClient"||d.act==="done")&&needsDrive(t)&&!isDriveLink(t.output)){toast(`Not saved in Drive yet: ask ${first(t.owner||"the owner")} to upload the final file to ${t.client}'s Drive folder and paste the link.`);return}
     if(d.act==="toClient"){if(await saveTask(t._id,{status:"Client approval",approvedBy:S.me},"approved internally and sent to client"))toast("Sent to client")}
     if(d.act==="done"){if(await saveTask(t._id,{status:"Done",doneOn:todayISO(),approvedBy:S.me},"marked it Done")){toast("Marked done");if(S.drawer)closeDrawer()}}
     if(d.act==="changes"){const fb=$("#d-feedback")?.value.trim();if(!fb){$("#d-feedback")?.focus();toast("Write the feedback first");return}
@@ -4796,8 +4948,6 @@ document.addEventListener("click",async e=>{
     const hb=$("#d-hide");if(hb&&hb.checked!==!!t.clientHidden){patch.clientHidden=hb.checked;changed.push(hb.checked?"hidden from client portal":"shown in client portal")}
     if(!changed.length){closeDrawer();return}
     if(patch.status==="Done"&&!t.doneOn)patch.doneOn=todayISO();
-    if(patch.status==="Internal review"&&!(patch.output??t.output)){toast("Add the output link before sending for review");$("#d-output")?.focus();return}
-    if(needsDrive(t)&&DRIVE_STAGES.includes(patch.status??"")&&!isDriveLink(patch.output??t.output)){toast(`Paste the Google Drive link of the final file first. Use the "Open ${t.client} folder" button above.`);$("#d-output")?.focus();return}
     if(patch.status==="Blocked"&&!(patch.remarks??t.remarks)){toast("Write what is blocking you in Remarks");$("#d-remarks")?.focus();return}
     b.disabled=true;
     if(await saveTask(t._id,patch,"updated "+changed.join(", "))){toast("Saved");closeDrawer()}else b.disabled=false;
@@ -4828,7 +4978,7 @@ document.addEventListener("click",async e=>{
     if(DESK_DEPTS.includes(dept)&&!$("#n-due").value){toast("Pick the delivery date");$("#n-due").focus();return}
     const id=nextId(client,dept);
     const c=S.clients.find(x=>x.name===client);
-    const body={id,raised:todayISO(),client,am:c?.am||"",dept,type:$("#n-type").value,title,brief:$("#n-brief").value.trim(),ref:$("#n-ref").value.trim(),raisedBy:S.me,owner,due:$("#n-due").value,priority:$("#n-pri").value,status:"Requested",revision:0,
+    const body={id,raised:todayISO(),client,am:c?.am||"",dept,type:$("#n-type").value,title,brief:rtValue($("#n-brief")),ref:$("#n-ref").value.trim(),raisedBy:S.me,owner,due:$("#n-due").value,priority:$("#n-pri").value,status:"Requested",revision:0,
       log:[{at:stamp(),by:S.me,text:owner===S.me?"added this task for themselves":"raised the task"}]};
     if(blockedWrite())return;
     b.disabled=true;
