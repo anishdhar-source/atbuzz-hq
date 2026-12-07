@@ -172,6 +172,15 @@ tbody tr.click:hover td{background:var(--sunk)}
 .rt-bar button:hover{background:var(--line)}.rt-bar .sep{width:1px;background:var(--line);margin:3px 2px}
 .rt-ed{padding:12px 14px;min-height:160px;outline:none;overflow:auto}
 .rt-ed:empty:before{content:attr(data-ph);color:var(--muted)}
+.ou-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;padding:14px}
+.ou-card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+section.panel>.ou-card{margin:14px}
+.ou-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ou-slot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-width:0}
+.ou-when{font-size:12px;font-weight:600;color:var(--muted);min-width:78px}
+.ou-det summary{cursor:pointer;font-size:12.5px;color:var(--muted)}.ou-det ul{margin:6px 0 0 18px;padding:0;font-size:13px;display:grid;gap:3px}
+.ou-miss{display:grid;gap:6px;padding:14px}
+@media (max-width:640px){.ou-grid{grid-template-columns:1fr;padding:10px}}
 .bmodal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:41;width:min(860px,calc(100% - 24px));max-height:calc(100vh - 32px);background:var(--surface);border-radius:18px;display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(4,20,12,.35)}
 .bmodal header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:18px 20px 12px;border-bottom:1px solid var(--line)}
 .bmodal .bbody{padding:16px 20px;overflow:auto;flex:1;min-height:0}
@@ -714,7 +723,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-07a";
+const HQ_BUILD="2026-12-07c";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -821,7 +830,7 @@ const isShootTask=t=>t.dept==="Production"||t.type==="Shoot";
 function splitPeople(){S.team=S.allPeople.filter(p=>p.active!==false);S.former=S.allPeople.filter(p=>p.active===false&&p.role!=="client")}
 function setSync(text,live){const el=$("#sync");el.className="sync"+(live?" live":"");el.querySelector("span").textContent=text}
 const CFG=window.ABHQ_CONFIG||{};
-const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback","designer_drive"];
+const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback","designer_drive","output_updates"];
 const camel=k=>k.replace(/_([a-z0-9])/g,(m,c)=>c.toUpperCase());
 const snakeK=k=>k.replace(/[A-Z]/g,m=>"_"+m.toLowerCase());
 function fromRow(r){const o={};for(const k in r){if(r[k]!==null)o[camel(k)]=r[k]}o._id=r.id;return o}
@@ -902,6 +911,7 @@ async function loadTable(t){
     if(t==="client_feedback"){S.feedback=[];return true}
     if(t==="sop_acks"){S.sopAcks=[];return true}
     if(t==="designer_drive"){S.designerDrive=[];return true}
+    if(t==="output_updates"){S.outputs=[];return true}
     if(["leaves","leads","kras","workdays","bills"].includes(t)){S[t]=[];return true}setSync("Couldn't load "+t,false);return false}
   const rows=data.map(fromRow);
   if(t==="people"){S.allPeople=rows;splitPeople()}
@@ -916,6 +926,7 @@ async function loadTable(t){
   else if(t==="workdays")S.workdays=rows;
   else if(t==="bills")S.bills=rows;
   else if(t==="designer_drive")S.designerDrive=rows;
+  else if(t==="output_updates")S.outputs=rows;
   else if(t==="kra_reviews")S.kraReviews=rows;
   else if(t==="client_forms")S.forms=rows;
   else if(t==="client_links")S.links=rows;
@@ -936,13 +947,14 @@ function applyRow(t,row,removed){
   if(t==="delivery_checks"&&!removed)billNotify(row);
   if(t==="client_feedback"&&!removed&&!S.isClient)fbNotify(row);
   if((t==="delivery_checks"||t==="bills")&&S.cycle)for(const k in S.cycle)S.cycle[k].at=0;
+  if(t==="output_updates"){const k=r=>[r.kind,r.client||"",r.person,String(r.period_start??r.periodStart).slice(0,10)].join("|");const list=(S.outputs||[]).filter(x=>removed?x._id!==row.id:k(x)!==k(row));if(!removed)list.push(fromRow(row));S.outputs=list;return}
   if(t==="posting_slots"){const k=r=>r.client+"|"+r.platform;const list=(S.slots||[]).filter(x=>k(x)!==k(row));if(!removed)list.push(fromRow(row));S.slots=list;return}
   if(t==="calendar_blocks"){const list=S.calBlocks.filter(x=>x._id!==row.id);if(!removed){const r=fromRow(row);r.canSee=true;list.push(r);calNotify(r)}S.calBlocks=list;return}
   if(t==="sop_acks"){const k=r=>(r.sop_id??r.sopId)+"|"+r.person;const list=S.sopAcks.filter(x=>k(x)!==k(row));if(!removed)list.push(fromRow(row));S.sopAcks=list;return}
   if(t==="client_team"){const k=r=>r.client+"|"+r.person+"|"+r.role;const list=S.clientTeam.filter(x=>k(x)!==k(row));if(!removed)list.push(fromRow(row));S.clientTeam=list;return}
   const key=(t==="clients"||t==="offices")?"name":"id";
   if(t==="designer_drive"){queueReload(t);return}
-  const listName={people:"allPeople",clients:"clients",tasks:"tasks",posts:"posts",reports:"reports",delivery_checks:"checks",leaves:"leaves",leads:"leads",kras:"kras",workdays:"workdays",bills:"bills",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",offices:"offices",work_updates:"workUpdates",app_settings:"appSettings",sops:"sops",notes:"notes",client_feedback:"feedback"}[t];
+  const listName={people:"allPeople",clients:"clients",tasks:"tasks",posts:"posts",reports:"reports",delivery_checks:"checks",leaves:"leaves",leads:"leads",kras:"kras",workdays:"workdays",bills:"bills",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",offices:"offices",work_updates:"workUpdates",app_settings:"appSettings",sops:"sops",notes:"notes",client_feedback:"feedback",output_updates:"outputs"}[t];
   const list=S[listName].slice();
   const idx=list.findIndex(x=>(key==="name"?x.name:x._id)===row[key]);
   if(removed){if(idx>=0)list.splice(idx,1)}
@@ -1065,6 +1077,7 @@ function tabsFor(){
   t.splice(1,0,["cycle","Account cycle"]);
   const i=t.findIndex(x=>x[0]==="how");t.splice(i<0?t.length:i,0,["schedule","Schedule"],["notes","Notes"],["sop","SOPs & policies"]);
   if(canVault())t.splice(t.findIndex(x=>x[0]==="sop")+1,0,["vault","🔒 Vault"]);
+  {const li=t.findIndex(x=>x[0]==="links"),hi=t.findIndex(x=>x[0]==="how");t.splice(li>=0?li+1:hi>=0?hi:t.length,0,["outputs","Output links"+(ouDue(S.me).length?" •":"")])}
   if(canSeeRevenue()){const bi=t.findIndex(x=>x[0]==="bills"||x[0]==="delivery");t.splice(bi<0?1:bi+1,0,["revenue","₹ On paper vs actual"])}return t;
 }
 function tabsForBase(){
@@ -1092,7 +1105,7 @@ function tabsForBase(){
   if(canLinksTab())t.push(["links","Brand links"]);
   t.push(["done","Done"]);if(hasKra(me)||reportsTree(me).size>1)t.push(["kra",hasKra(me)&&reportsTree(me).size===1?"My KRA & KPI":"KRA & KPI"]);if(!prod)t.push(["how","How work moves"]);return t;
 }
-const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt"};
+const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "outputs": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt"};
 const navIcon=k=>NAV_ICON[k]?`<svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAV_ICON_P[NAV_ICON[k]]}"/></svg>`:"";
 function openDeepPost(tries=0){
   if(document.querySelector(".wmodal")&&tries<200){setTimeout(()=>openDeepPost(tries+1),600);return}
@@ -1104,7 +1117,7 @@ function openDeepPost(tries=0){
   if(tabsFor().some(t=>t[0]==="calendar")){S.tab="calendar";render()}openPost(id);
 }
 const NAV_FOOT=`<div class="navfoot" aria-hidden="true"><span>At Buzz is part of</span><img src="brand/atraski-india-white.png" alt="" width="132" height="30"></div>`;
-const NAV_GROUPS=[["Work",["overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","calendar","links","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","sop","vault","how"]],["More",null]];
+const NAV_GROUPS=[["Work",["overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","calendar","links","outputs","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","sop","vault","how"]],["More",null]];
 function tabCounts(){
   const c={},r=role(),me=S.me;
   if(r==="manager"){const sc=managerScope(me);c.approvals=sc.tasks.filter(t=>t.status==="Internal review").length;c.work=sc.tasks.filter(isOpen).length}
@@ -1155,7 +1168,7 @@ function renderView(){
   if(!S.identityKnown||!S.live){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>Loading your workspace</h1><p>Tasks, posts, clients and the team load from the shared workspace.</p></div></div>`;return}
   if(!S.team.length){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>No team yet</h1><p>Add your team in Supabase first (see SETUP.md).</p></div></div>`;return}
   if(S.tab==="notes"&&S.noteEdit&&$("#nt-body")&&!S.noteRerender)return;S.noteRerender=false;
-  const fn={links:vLinks,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,revenue:vRevenue,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
+  const fn={links:vLinks,outputs:vOutputs,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,revenue:vRevenue,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
   v.innerHTML=fn();
   if(S.tab==="chat")afterChatRender();
   if(S.tab==="sop")watchSopEnd();
@@ -1569,6 +1582,7 @@ function vToday(){
   const upcoming=sc.posts.filter(p=>p.status!=="Published"&&p.date>=todayISO()&&p.date<=addDays(todayISO(),7));
   const p=person(S.me);
   return`<div class="head"><div><div class="eyebrow">${esc(p?.position||"Account Manager")} · ${esc(p?.office||"")}</div><h1>Good ${new Date().getHours()<12?"morning":"afternoon"}, ${esc(first(S.me))}</h1><p>${sc.all?"All delivery work":`${sc.clients.length} clients · ${sc.people.length} people on your work`} · ${open.length} open tasks</p></div>${addBtn("Assign a task")}</div>
+  ${ouNotice()}
   ${kpiStrip(sc.tasks,sc.clients.length?sc.posts:null)}
   ${isOps(S.me)?idlePanel(S.tasks.filter(t=>isOpen(t)&&flag(t).stale))+idleBrandsPanel(idleBrands(false)):idleBrandsPanel(idleBrands(true))}
   ${coverPanel(false)}
@@ -1655,6 +1669,7 @@ function vMine(){
   return`<div class="head"><div><div class="eyebrow">${esc(p?.position||"")} · ${esc(p?.office||"")}</div><h1>${esc(first(me))}'s ${isProduction(me)?"shoots":"tasks"}</h1><p>${doing.length} to do · ${waiting.length} waiting for approval · ${S.tasks.filter(t=>t.owner===me&&doneThisWeek(t)).length} done this week</p></div>${addBtn(isProduction(me)?"Plan a shoot":"Add my task")}</div>
   ${(()=>{const n=needsUpdate(me);return n.length?`<div class="notice" style="background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad)"><b>⏰ ${n.length} task${n.length>1?"s need":" needs"} an update.</b> Work with no update for ${STALE_DAYS}+ days turns red, and the CEO and Operations are notified. Move it along, add remarks, or mark it blocked so your manager knows.</div>`:""})()}
   ${designerFolder(me,todayISO())?`<div class="notice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>📁 Your Drive folder for today</b><span class="muted">References from Account Managers land here, and you can keep work in progress here.</span>${refFolderBtn(me,todayISO())}</div>`:""}
+  ${ouNotice()}
   <div class="notice green">Add anything you are working on, for a client or for the team, and move it along as you go. Your Account Manager sees every change straight away.</div>
   ${doing.length?`<div class="mytasks">${doing.map(myCard).join("")}</div>`:`<section class="panel"><div class="empty">Nothing on your list. Add your first task with “Add my task”, or wait for one from your Account Manager.</div></section>`}
   ${waiting.length?`<section class="panel"><header><h2>Waiting for approval</h2><span class="muted">Your manager will approve or send back</span></header>${taskItems(waiting,"")}</section>`:""}`;
@@ -4495,6 +4510,140 @@ document.addEventListener("keydown",e=>{if(!$("#briefHost"))return;if(e.key==="E
   const card=e.target.closest?.(".brief-card");if(card&&(e.key==="Enter"||e.key===" ")){e.preventDefault();card.click()}},true);
 document.addEventListener("keydown",e=>{const card=e.target.closest?.(".brief-card");if(card&&!$("#briefHost")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();card.click()}});
 const markLong=el=>{requestAnimationFrame(()=>el.classList.toggle("long",el.scrollHeight>el.clientHeight+4))};
+/* ---------- Output links: AMs every week per brand, designers every 15 days ---------- */
+const OU_START="2026-12-07"; // first week counted (launch); nothing before it is flagged
+const OU_NAME={am_weekly:"Weekly brand output",designer_fortnight:"15-day designer files"};
+const fortStart=iso=>{const d=String(iso).slice(0,10);return d.slice(0,8)+(+d.slice(8)<16?"01":"16")};
+const fortEnd=ps=>ps.slice(8)==="01"?ps.slice(0,8)+"15":addDays(addDays(ps.slice(0,8)+"28",4).slice(0,8)+"01",-1);
+const ouPeriod=(kind,iso)=>{if(kind==="am_weekly"){const ws=weekStart(String(iso).slice(0,10));return{ps:ws,pe:addDays(ws,6)}}const ps=fortStart(iso);return{ps,pe:fortEnd(ps)}};
+const ouPrev=(kind,ps)=>ouPeriod(kind,addDays(ps,-1));
+const ouLabel=(kind,ps,pe)=>kind==="am_weekly"?`Week ${fmtD(ps)} – ${fmtD(pe)}`:`${fmtD(ps)} – ${fmtD(pe)}`;
+const ouFind=(kind,client,who,ps)=>(S.outputs||[]).find(o=>o.kind===kind&&(o.client||"")===(client||"")&&o.person===who&&String(o.periodStart).slice(0,10)===ps);
+const isDesignerP=n=>{const p=person(n);return!!p&&p.dept==="Creative"&&p.active!==false&&p.role!=="client"};
+const ouBrandsOf=n=>S.clients.filter(c=>(c.status||"Active")!=="Offboarding"&&isAmOf(c,n)).sort((a,b)=>a.name.localeCompare(b.name));
+const ouExpectedBrands=n=>S.clients.filter(c=>(c.status||"Active")!=="Offboarding"&&c.am===n);
+const inR=(d,a,b)=>{d=String(d||"").slice(0,10);return!!d&&d>=a&&d<=b};
+function ouBrandWork(client,ps,pe){
+  const posts=S.posts.filter(p=>p.client===client&&inR(p.date,ps,pe));
+  const tasks=S.tasks.filter(t=>t.client===client&&(inR(t.due,ps,pe)||(t.status==="Done"&&inR(t.doneOn,ps,pe))));
+  const pub=posts.filter(p=>p.status==="Published").length,done=tasks.filter(t=>t.status==="Done").length;
+  return{posts,tasks,pub,done,planned:posts.length+tasks.length,delivered:pub+done};
+}
+function ouDesignerWork(who,ps,pe){
+  const tasks=S.tasks.filter(t=>t.owner===who&&(isOpen(t)||inR(t.doneOn,ps,pe))).sort((a,b)=>(isOpen(b)-isOpen(a))||String(a.due||"").localeCompare(String(b.due||"")));
+  const posts=S.posts.filter(p=>p.designer===who&&inR(p.date,ps,pe));
+  const done=tasks.filter(t=>t.status==="Done").length+posts.filter(p=>p.status==="Published").length;
+  return{tasks,posts,planned:tasks.length+posts.length,delivered:done};
+}
+/* What this person still owes: last finished period (overdue) and the current one once it is in its last 2 days */
+function ouDue(who){
+  if(!who||S.isClient)return[];const out=[],today=todayISO();
+  const check=(kind,client)=>{const cur=ouPeriod(kind,today),prev=ouPrev(kind,cur.ps);
+    if(prev.pe>=OU_START&&!ouFind(kind,client,who,prev.ps))out.push({kind,client,...prev,late:true});
+    if(cur.pe<=addDays(today,1)&&!ouFind(kind,client,who,cur.ps))out.push({kind,client,...cur,late:false})};
+  ouExpectedBrands(who).forEach(c=>check("am_weekly",c.name));
+  if(isDesignerP(who))check("designer_fortnight","");
+  return out;
+}
+function ouNotice(){
+  const d=ouDue(S.me);if(!d.length)return"";const late=d.filter(x=>x.late).length;
+  const what=[...new Set(d.map(x=>x.kind))].map(k=>k==="am_weekly"?`weekly output links for ${d.filter(x=>x.kind===k).length} brand${d.filter(x=>x.kind===k).length>1?"s":""}`:"your 15-day files update").join(" and ");
+  return`<div class="notice ${late?"":"warn"}" style="${late?"background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);":""}display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>🔗 ${late?"Overdue":"Due soon"}: ${esc(what)}.</b><button class="btn sm" data-tab="outputs">Add the links</button></div>`;
+}
+function ouLinksHtml(o){
+  const more=String(o.moreLinks||"").split(/\s+/).filter(u=>/^https:\/\//i.test(u));
+  return`<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(shortUrl?shortUrl(o.url):o.url)} ↗</a>${more.length?` <span class="muted">+ ${more.map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">link ${i+2}</a>`).join(", ")}</span>`:""}`;
+}
+function ouSlot(kind,client,who,per,mine){
+  const o=ouFind(kind,client,who,per.ps),can=S.canWrite&&(mine||role()==="ceo"||isOps(S.me)),past=per.pe<todayISO();
+  const k=esc([kind,client,who,per.ps].join("|"));
+  if(o)return`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0"><span class="pill" style="background:var(--ok-bg,#e7f6ee);color:var(--ok,#16794c)">✓ Updated ${fmtD(String(o.updatedAt||"").slice(0,10))}</span><span style="min-width:0;overflow-wrap:anywhere">${ouLinksHtml(o)}</span>${can?`<button class="btn sm ghost" data-ouedit="${k}">Edit</button>`:""}</div>`;
+  return`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill" style="${past?"background:var(--bad-bg);color:var(--bad)":"background:var(--warn-bg,#fff4dc);color:var(--warn,#8a5a00)"}">${past?"Missing":"Pending"}</span>${can?`<button class="btn sm ${past?"primary":""}" data-ouedit="${k}">Add link${past?" (late)":""}</button>`:""}</div>`;
+}
+function vOutputs(){
+  const me=S.me,today=todayISO(),wk=ouPeriod("am_weekly",today),wkPrev=ouPrev("am_weekly",wk.ps),fo=ouPeriod("designer_fortnight",today),foPrev=ouPrev("designer_fortnight",fo.ps);
+  const all=role()==="ceo"||isOps(me)||isFO(me)||role()==="finance"||role()==="hr";
+  const tree=reportsTree(me);
+  let html=`<div class="head"><div><div class="eyebrow">Open any time · linked to the calendar and tasks</div><h1>Output links</h1><p>Account Managers add the final edited output links for each brand every week (Mon–Sun). Designers add links to every file they are working on or have finished every 15 days (1st–15th, 16th–month end). Everyone in the team can open them here any time.</p></div></div>`;
+  // AM: my brands this week
+  const brands=ouBrandsOf(me);
+  if(brands.length){
+    const row=c=>{const w=ouBrandWork(c.name,wk.ps,wk.pe),pw=ouBrandWork(c.name,wkPrev.ps,wkPrev.pe),who=c.am||me,prevO=ouFind("am_weekly",c.name,who,wkPrev.ps);
+      return`<div class="ou-card"><div class="ou-top"><b>${esc(c.name)}</b>${c.am!==me?`<span class="muted" style="font-size:12px">AM ${esc(c.am||"—")} · you are backup</span>`:""}</div>
+      <div class="muted" style="font-size:12.5px">This week as per the plan: ${w.posts.length} calendar post${w.posts.length===1?"":"s"} (${w.pub} published) · ${w.tasks.length} task${w.tasks.length===1?"":"s"} due (${w.done} done)</div>
+      ${w.posts.length||w.tasks.length?`<details class="ou-det"><summary>See this week's deliverables</summary><ul>${w.posts.map(p=>`<li>📅 ${fmtD(p.date)} · ${esc(p.platform||"")} ${esc(p.format||"")} — ${esc(p.status||"")}</li>`).join("")}${w.tasks.map(t=>`<li><button class="linkbtn" data-task="${esc(t._id)}">${esc(t.title||"Task")}</button> — ${esc(t.status)}${t.due?` · due ${fmtD(t.due)}`:""}</li>`).join("")}</ul></details>`:""}
+      <div class="ou-slot"><span class="ou-when">This week</span>${ouSlot("am_weekly",c.name,who,wk,true)}</div>
+      ${prevO||wkPrev.pe<OU_START?"":`<div class="ou-slot"><span class="ou-when">Last week</span>${ouSlot("am_weekly",c.name,who,wkPrev,true)}<span class="muted" style="font-size:12px">${pw.planned} planned · ${pw.delivered} delivered</span></div>`}
+      </div>`};
+    html+=`<section class="panel"><header><h2>My brands · ${esc(ouLabel("am_weekly",wk.ps,wk.pe))}</h2><span class="muted">One update per brand per week: the final edited outputs as per the calendar</span></header><div class="ou-grid">${brands.map(row).join("")}</div></section>`;
+  }
+  // Designer: my 15-day files
+  if(isDesignerP(me)){
+    const w=ouDesignerWork(me,fo.ps,fo.pe),prevO=ouFind("designer_fortnight","",me,foPrev.ps);
+    html+=`<section class="panel"><header><h2>My files · ${esc(ouLabel("designer_fortnight",fo.ps,fo.pe))}</h2><span class="muted">Every 15 days: one link (e.g. your Drive folder) to all open and finished files</span></header>
+      <div class="ou-card"><div class="muted" style="font-size:12.5px">${w.tasks.filter(isOpen).length} open task${w.tasks.filter(isOpen).length===1?"":"s"} · ${w.tasks.filter(t=>!isOpen(t)).length} finished in this period · ${w.posts.length} calendar piece${w.posts.length===1?"":"s"}</div>
+      ${w.tasks.length?`<details class="ou-det" open><summary>Files these links should cover</summary><ul>${w.tasks.map(t=>`<li><button class="linkbtn" data-task="${esc(t._id)}">${esc(t.client?t.client+" · ":"")}${esc(t.title||"Task")}</button> — ${esc(t.status)}</li>`).join("")}</ul></details>`:""}
+      <div class="ou-slot"><span class="ou-when">This period</span>${ouSlot("designer_fortnight","",me,fo,true)}</div>
+      ${prevO||foPrev.pe<OU_START?"":`<div class="ou-slot"><span class="ou-when">Last period</span>${ouSlot("designer_fortnight","",me,foPrev,true)}</div>`}</div></section>`;
+  }
+  // Leads: who is missing
+  if(all||tree.size>1){
+    const inScope=n=>all||tree.has(n);
+    const missAm=S.clients.filter(c=>(c.status||"Active")!=="Offboarding"&&c.am&&person(c.am)&&inScope(c.am)&&wkPrev.pe>=OU_START&&!ouFind("am_weekly",c.name,c.am,wkPrev.ps));
+    const missDs=S.team.filter(p=>isDesignerP(p.name)&&inScope(p.name)&&foPrev.pe>=OU_START&&!ouFind("designer_fortnight","",p.name,foPrev.ps));
+    html+=`<section class="panel"><header><h2>Missing updates</h2><span class="muted">Last week ${esc(fmtD(wkPrev.ps))}–${esc(fmtD(wkPrev.pe))} · last 15 days ${esc(fmtD(foPrev.ps))}–${esc(fmtD(foPrev.pe))}</span></header>
+      ${missAm.length||missDs.length?`<div class="ou-miss">${missAm.map(c=>`<div><span class="pill" style="background:var(--bad-bg);color:var(--bad)">Weekly</span> <b>${esc(c.name)}</b> <span class="muted">· ${esc(c.am)}</span></div>`).join("")}${missDs.map(p=>`<div><span class="pill" style="background:var(--bad-bg);color:var(--bad)">15-day</span> <b>${esc(p.name)}</b> <span class="muted">· designer</span></div>`).join("")}</div>`:`<div class="empty">${wkPrev.pe<OU_START?"Tracking starts with the week of 7 Dec. The first weekly links are due by Sunday 13 Dec, and the first 15-day designer links by 15 Dec.":"Everyone is up to date."}</div>`}</section>`;
+  }
+  // History, open to all staff
+  const f=S.ouF||{};
+  let rows=(S.outputs||[]).slice();
+  if(f.kind)rows=rows.filter(o=>o.kind===f.kind);
+  if(f.client)rows=rows.filter(o=>o.client===f.client);
+  if(f.person)rows=rows.filter(o=>o.person===f.person);
+  rows.sort((a,b)=>String(b.periodStart).localeCompare(String(a.periodStart))||String(a.client).localeCompare(String(b.client)));
+  const cl=[...new Set((S.outputs||[]).map(o=>o.client).filter(Boolean))].sort(),ppl=[...new Set((S.outputs||[]).map(o=>o.person))].sort();
+  const opt=(v,cur,l)=>`<option value="${esc(v)}"${v===cur?" selected":""}>${esc(l||v)}</option>`;
+  html+=`<section class="panel"><header><h2>All updates</h2><div style="display:flex;gap:8px;flex-wrap:wrap">
+    <select data-oufilter="kind" aria-label="Type">${opt("",f.kind,"All types")}${opt("am_weekly",f.kind,"Weekly brand output")}${opt("designer_fortnight",f.kind,"15-day designer files")}</select>
+    <select data-oufilter="client" aria-label="Brand">${opt("",f.client,"All brands")}${cl.map(c=>opt(c,f.client)).join("")}</select>
+    <select data-oufilter="person" aria-label="Person">${opt("",f.person,"Everyone")}${ppl.map(c=>opt(c,f.person)).join("")}</select></div></header>
+    ${rows.length?`<div class="scroll"><table style="min-width:760px"><thead><tr><th>Period</th><th>Type</th><th>Brand</th><th>By</th><th>Links</th><th>Plan vs done</th><th>Note</th></tr></thead><tbody>${rows.slice(0,300).map(o=>`<tr><td>${esc(ouLabel(o.kind,String(o.periodStart).slice(0,10),String(o.periodEnd).slice(0,10)))}</td><td>${o.kind==="am_weekly"?"Weekly":"15-day"}</td><td>${esc(o.client||"—")}</td><td>${esc(o.person)}</td><td style="overflow-wrap:anywhere">${ouLinksHtml(o)}</td><td>${o.planned!=null?`${o.delivered??0} / ${o.planned}`:"—"}</td><td style="white-space:pre-line">${esc(o.note||"")}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No updates yet.</div>`}</section>`;
+  return html;
+}
+function openOutputEdit(key){
+  const [kind,client,who,ps]=key.split("|"),pe=ouPeriod(kind,ps).pe,o=ouFind(kind,client,who,ps)||{};
+  S.drawer={kind:"output",key};
+  $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dou" style="width:min(520px,100%)">
+  <header><div><div class="eyebrow">${esc(OU_NAME[kind])} · ${esc(ouLabel(kind,ps,pe))}</div><h2 id="dou" style="margin-top:4px">${esc(client||who)}</h2><div class="muted">${client?"AM "+esc(who):"Designer"}</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
+  <div class="content">
+    <div class="notice">${kind==="am_weekly"?"Paste the link to this week's final edited outputs for this brand (a Drive folder is best). Add more links below if they are in different places.":"Paste one link that holds every file you are working on or finished in these 15 days (your Drive folder is best). Add more links below if needed."}</div>
+    <div class="field"><label for="ou-url">Main link</label><input id="ou-url" type="url" placeholder="https://drive.google.com/..." value="${esc(o.url||"")}"></div>
+    <div class="field"><label for="ou-more">More links (optional, one per line)</label><textarea id="ou-more" rows="4" maxlength="4000">${esc(o.moreLinks||"")}</textarea></div>
+    <div class="field"><label for="ou-note">Note (optional)</label><textarea id="ou-note" rows="3" maxlength="2000" placeholder="${kind==="am_weekly"?"e.g. 2 reels moved to next week as per the client":"e.g. Nirvi Kalpa ad set still in progress"}">${esc(o.note||"")}</textarea></div>
+  </div>
+  <footer>${o._id?`<button class="btn ghost" data-oudel="${esc(o._id)}">Remove</button>`:""}<button class="btn" data-close="1">Cancel</button><button class="btn primary" data-ousave="${esc(key)}">Save</button></footer></aside>`;
+  setTimeout(()=>$("#ou-url")?.focus(),30);
+}
+document.addEventListener("change",e=>{const el=e.target.closest?.("[data-oufilter]");if(!el)return;S.ouF={...(S.ouF||{}),[el.dataset.oufilter]:el.value};render()});
+document.addEventListener("click",async e=>{
+  const b=e.target.closest?.("[data-ouedit],[data-ousave],[data-oudel]");if(!b)return;e.preventDefault();e.stopPropagation();
+  const d=b.dataset;
+  if(d.ouedit){openOutputEdit(d.ouedit);return}
+  if(!S.canWrite){toast("You are viewing as someone else");return}
+  if(d.oudel){if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Press again to remove";return}b.disabled=true;const {error}=await sb.from("output_updates").delete().eq("id",d.oudel);if(error){b.disabled=false;toast(errMsg(error,"Couldn't remove"));return}applyRow("output_updates",{id:d.oudel},true);closeDrawer();toast("Removed");render();return}
+  if(d.ousave){
+    const [kind,client,who,ps]=d.ousave.split("|"),pe=ouPeriod(kind,ps).pe;
+    const url=$("#ou-url").value.trim(),more=$("#ou-more").value.split(/\s+/).map(x=>x.trim()).filter(Boolean),note=$("#ou-note").value.trim();
+    if(!/^https:\/\/\S+$/i.test(url)){toast("Paste a full link starting with https://");$("#ou-url").focus();return}
+    const bad=more.find(u=>!/^https:\/\//i.test(u));if(bad){toast("Each extra link must start with https://");$("#ou-more").focus();return}
+    const w=kind==="am_weekly"?ouBrandWork(client,ps,pe):ouDesignerWork(who,ps,pe);
+    const row={kind,client,person:who,period_start:ps,period_end:pe,url,more_links:more.join("\n"),note,planned:w.planned,delivered:w.delivered};
+    b.disabled=true;
+    const r=await sb.from("output_updates").upsert(row,{onConflict:"kind,client,person,period_start"}).select();
+    if(r.error){b.disabled=false;toast(errMsg(r.error,"Couldn't save the link"));return}
+    (r.data||[]).forEach(x=>applyRow("output_updates",x));closeDrawer();toast("Link saved · the team can open it any time");render();return;
+  }
+},true);
 function openTask(id,opts={}){
   const t=S.tasks.find(x=>x._id===id);if(!t)return;
   S.drawer={kind:"task",id};
