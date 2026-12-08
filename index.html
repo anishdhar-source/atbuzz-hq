@@ -172,6 +172,11 @@ tbody tr.click:hover td{background:var(--sunk)}
 .rt-bar button:hover{background:var(--line)}.rt-bar .sep{width:1px;background:var(--line);margin:3px 2px}
 .rt-ed{padding:12px 14px;min-height:160px;outline:none;overflow:auto}
 .rt-ed:empty:before{content:attr(data-ph);color:var(--muted)}
+.dg-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:0 18px;padding:6px 16px 12px}
+.dg-row{padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px;min-width:0;overflow-wrap:anywhere}
+.dg-row.quiet b{color:var(--bad)}.dg-row.leave{opacity:.7}
+.dg-h{padding:10px 16px 0;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+@media (max-width:640px){.dg-list{grid-template-columns:1fr}}
 .ou-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;padding:14px}
 .ou-card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
 section.panel>.ou-card{margin:14px}
@@ -723,7 +728,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-07c";
+const HQ_BUILD="2026-12-08a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1345,6 +1350,7 @@ function vOverview(){
   const selfCount=open.filter(selfRaised).length;
   return`<div class="head"><div><div class="eyebrow">CEO view · ${new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long"})}</div><h1>How At Buzz is running today</h1><p>${S.clients.filter(c=>c.status==="Active").length} active clients · ${staffCount()} people · Delhi ${delhi} open / Kolkata ${open.length-delhi} open · ${selfCount} open tasks added by employees themselves</p></div>${addBtn()}</div>
   ${kpiStrip(S.tasks,S.posts)}
+  ${role()==="ceo"&&S.canWrite?digestPanel():""}
   ${trendPanel()}
   ${coverPanel(true)}
   ${fbPanel(S.feedback||[])}
@@ -4510,6 +4516,37 @@ document.addEventListener("keydown",e=>{if(!$("#briefHost"))return;if(e.key==="E
   const card=e.target.closest?.(".brief-card");if(card&&(e.key==="Enter"||e.key===" ")){e.preventDefault();card.click()}},true);
 document.addEventListener("keydown",e=>{const card=e.target.closest?.(".brief-card");if(card&&!$("#briefHost")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();card.click()}});
 const markLong=el=>{requestAnimationFrame(()=>el.classList.toggle("long",el.scrollHeight>el.clientHeight+4))};
+/* ---------- CEO: one line per person per day (same lines as the daily email) ---------- */
+function digestDefaultDay(){const t=todayISO(),wd=new Date(t+"T00:00:00").getDay();return addDays(t,wd===1?-2:-1)}
+async function loadDigest(day){
+  S.digest={day,rows:null,loading:true};
+  const {data,error}=await sb.rpc("daily_digest",{p_day:day});
+  if(S.digest?.day!==day)return;
+  S.digest={day,rows:error?[]:(data||[]),error:error?errMsg(error,"Couldn't load"):null};
+  if(S.tab==="overview")renderView();
+}
+function digestPanel(){
+  const g=S.digest;if(!g||(!g.rows&&!g.loading)){setTimeout(()=>loadDigest(digestDefaultDay()),0);return`<section class="panel"><header><h2>Team one-liners</h2></header><div class="empty">Loading…</div></section>`}
+  const day=g.day,rows=g.rows||[],grp=f=>rows.filter(r=>r.flag===f||(f==="ok"&&r.flag==="overdue"));
+  const worked=grp("ok"),quiet=grp("quiet"),leave=grp("leave");
+  const li=r=>`<div class="dg-row ${r.flag}"><b>${esc(r.person)}</b> <span class="muted" style="font-size:12px">${esc(r.dept||"")}</span><div>${esc(r.line)}</div></div>`;
+  return`<section class="panel"><header><h2>Team one-liners · ${esc(new Date(day+"T00:00:00").toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}))}</h2>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm ghost" data-dgday="${addDays(day,-1)}" aria-label="Previous day">‹</button><button class="btn sm ghost" data-dgday="${todayISO()}">Today so far</button><button class="btn sm ghost" data-dgday="${addDays(day,1)}" ${day>=todayISO()?"disabled":""} aria-label="Next day">›</button><button class="btn sm" data-dgmail="${day}">Email me this</button></div></header>
+    ${g.loading?`<div class="empty">Loading…</div>`:g.error?`<div class="empty">${esc(g.error)}</div>`:`
+    <div class="muted" style="padding:10px 16px 0;font-size:12.5px">${worked.length} worked in HQ · ${quiet.length} with nothing recorded · ${leave.length} on leave · built from tasks, posts, punches and their own updates. This also comes to your Gmail every morning (Mon–Sat).</div>
+    <div class="dg-list">${worked.map(li).join("")}</div>
+    ${quiet.length?`<div class="dg-h">Nothing recorded in HQ</div><div class="dg-list">${quiet.map(li).join("")}</div>`:""}
+    ${leave.length?`<div class="dg-h">On leave</div><div class="dg-list">${leave.map(li).join("")}</div>`:""}`}</section>`;
+}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest?.("[data-dgday],[data-dgmail]");if(!b)return;e.preventDefault();e.stopPropagation();
+  if(b.dataset.dgday){loadDigest(b.dataset.dgday);renderView();return}
+  b.disabled=true;b.textContent="Sending…";
+  const {data,error}=await sb.functions.invoke("daily-digest",{body:{day:b.dataset.dgmail}});
+  b.disabled=false;b.textContent="Email me this";
+  if(error||data?.error||data?.skipped){toast(data?.error||data?.skipped||"The email couldn't be sent");return}
+  toast("Sent to your Gmail");
+},true);
 /* ---------- Output links: AMs every week per brand, designers every 15 days ---------- */
 const OU_START="2026-12-07"; // first week counted (launch); nothing before it is flagged
 const OU_NAME={am_weekly:"Weekly brand output",designer_fortnight:"15-day designer files"};
