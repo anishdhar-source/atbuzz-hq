@@ -172,6 +172,8 @@ tbody tr.click:hover td{background:var(--sunk)}
 .rt-bar button:hover{background:var(--line)}.rt-bar .sep{width:1px;background:var(--line);margin:3px 2px}
 .rt-ed{padding:12px 14px;min-height:160px;outline:none;overflow:auto}
 .rt-ed:empty:before{content:attr(data-ph);color:var(--muted)}
+.hist{display:grid;gap:0}.hist-row{display:grid;grid-template-columns:118px 1fr;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+@media (max-width:640px){.hist-row{grid-template-columns:1fr;gap:2px}}
 .dg-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:0 18px;padding:6px 16px 12px}
 .dg-row{padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px;min-width:0;overflow-wrap:anywhere}
 .dg-row.quiet b{color:var(--bad)}.dg-row.leave{opacity:.7}
@@ -728,7 +730,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-08a";
+const HQ_BUILD="2026-12-08b";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -971,6 +973,7 @@ function applyRow(t,row,removed){
 }
 function onLive(t,p){
   if(!started)return;
+  if(t==="tasks"){clearTimeout(reloadT._away);reloadT._away=setTimeout(loadAway,1500)}
   if(p.eventType==="DELETE"){if(p.old&&(p.old.id||p.old.name))applyRow(t,p.old,true);else return queueReload(t)}
   else if(p.new&&Object.keys(p.new).length)applyRow(t,p.new,false);
   else return queueReload(t);
@@ -990,6 +993,7 @@ async function startData(){
     await loadPortal();setSync("Live",true);startPortalRefresh();render();setTimeout(openDeepPost,800);return;
   }
   await Promise.all(TABLES.filter(t=>t!=="people").map(loadTable));
+  setTimeout(loadAway,2500);
   S.realMe=meRow.name;S.isOwner=meRow.role==="ceo";
   const prev=S.isOwner?store("abhq.preview"):null;
   S.me=prev&&person(prev)?prev:meRow.name;
@@ -1082,6 +1086,7 @@ function tabsFor(){
   t.splice(1,0,["cycle","Account cycle"]);
   const i=t.findIndex(x=>x[0]==="how");t.splice(i<0?t.length:i,0,["schedule","Schedule"],["notes","Notes"],["sop","SOPs & policies"]);
   if(canVault())t.splice(t.findIndex(x=>x[0]==="sop")+1,0,["vault","🔒 Vault"]);
+  if(["ceo","manager","hr"].includes(role())){const hi=t.findIndex(x=>x[0]==="how");t.splice(hi<0?t.length:hi,0,["history","Change history"])}
   {const li=t.findIndex(x=>x[0]==="links"),hi=t.findIndex(x=>x[0]==="how");t.splice(li>=0?li+1:hi>=0?hi:t.length,0,["outputs","Output links"+(ouDue(S.me).length?" •":"")])}
   if(canSeeRevenue()){const bi=t.findIndex(x=>x[0]==="bills"||x[0]==="delivery");t.splice(bi<0?1:bi+1,0,["revenue","₹ On paper vs actual"])}return t;
 }
@@ -1110,7 +1115,7 @@ function tabsForBase(){
   if(canLinksTab())t.push(["links","Brand links"]);
   t.push(["done","Done"]);if(hasKra(me)||reportsTree(me).size>1)t.push(["kra",hasKra(me)&&reportsTree(me).size===1?"My KRA & KPI":"KRA & KPI"]);if(!prod)t.push(["how","How work moves"]);return t;
 }
-const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "outputs": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt"};
+const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "outputs": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "history": "clock", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt"};
 const navIcon=k=>NAV_ICON[k]?`<svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAV_ICON_P[NAV_ICON[k]]}"/></svg>`:"";
 function openDeepPost(tries=0){
   if(document.querySelector(".wmodal")&&tries<200){setTimeout(()=>openDeepPost(tries+1),600);return}
@@ -1122,7 +1127,7 @@ function openDeepPost(tries=0){
   if(tabsFor().some(t=>t[0]==="calendar")){S.tab="calendar";render()}openPost(id);
 }
 const NAV_FOOT=`<div class="navfoot" aria-hidden="true"><span>At Buzz is part of</span><img src="brand/atraski-india-white.png" alt="" width="132" height="30"></div>`;
-const NAV_GROUPS=[["Work",["overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","calendar","links","outputs","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","sop","vault","how"]],["More",null]];
+const NAV_GROUPS=[["Work",["overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","calendar","links","outputs","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","history","sop","vault","how"]],["More",null]];
 function tabCounts(){
   const c={},r=role(),me=S.me;
   if(r==="manager"){const sc=managerScope(me);c.approvals=sc.tasks.filter(t=>t.status==="Internal review").length;c.work=sc.tasks.filter(isOpen).length}
@@ -1173,7 +1178,7 @@ function renderView(){
   if(!S.identityKnown||!S.live){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>Loading your workspace</h1><p>Tasks, posts, clients and the team load from the shared workspace.</p></div></div>`;return}
   if(!S.team.length){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>No team yet</h1><p>Add your team in Supabase first (see SETUP.md).</p></div></div>`;return}
   if(S.tab==="notes"&&S.noteEdit&&$("#nt-body")&&!S.noteRerender)return;S.noteRerender=false;
-  const fn={links:vLinks,outputs:vOutputs,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,revenue:vRevenue,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
+  const fn={history:vHistory,links:vLinks,outputs:vOutputs,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,revenue:vRevenue,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
   v.innerHTML=fn();
   if(S.tab==="chat")afterChatRender();
   if(S.tab==="sop")watchSopEnd();
@@ -4516,6 +4521,90 @@ document.addEventListener("keydown",e=>{if(!$("#briefHost"))return;if(e.key==="E
   const card=e.target.closest?.(".brief-card");if(card&&(e.key==="Enter"||e.key===" ")){e.preventDefault();card.click()}},true);
 document.addEventListener("keydown",e=>{const card=e.target.closest?.(".brief-card");if(card&&!$("#briefHost")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();card.click()}});
 const markLong=el=>{requestAnimationFrame(()=>el.classList.toggle("long",el.scrollHeight>el.clientHeight+4))};
+/* ---------- Reassign + change history (task_history is written only by the database) ---------- */
+function canReassign(t){
+  if(!S.canWrite||!t||S.isClient)return false;const me=S.me,r=role();
+  return r==="ceo"||r==="manager"||t.raisedBy===me||t.owner===me||t.am===me||(isCoord(me)&&isDesk(t))||(isProdCoord(me)&&(t.dept==="Production"||t.type==="Shoot"));
+}
+const histStamp=at=>{const d=new Date(at);return isNaN(d)?String(at||""):`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
+const histWhen=at=>{const d=new Date(at);return isNaN(d)?"":d.toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hour12:true})};
+const H_FIELD={title:"title",brief:"brief",client:"client",dept:"department",type:"type",due:"due date",priority:"priority",ref:"reference link",remarks:"remarks",output:"output",feedback:"feedback",revision:"revision round",post_date:"post date",approved_by:"approved by",platform:"platform",size:"size",count:"count",caption:"caption",text_on:"text on creative",raw:"raw files",duration:"duration",music:"music",subtitles:"subtitles",vo:"voice-over",backup:"backup",qc_by:"quality check by",client_hidden:"hidden from client",done_on:"done date"};
+function histText(h){
+  const v=x=>x==null||x===""?"—":String(x).length>80?String(x).slice(0,80)+"…":String(x);
+  const note=h.note?` <span class="muted">· “${esc(h.note)}”</span>`:"";
+  switch(h.action){
+    case"add":return"added the task";
+    case"delete":return`<b style="color:var(--bad)">deleted the task</b>`;
+    case"status":return`moved it from <b>${esc(v(h.old_value))}</b> to <b>${esc(v(h.new_value))}</b>${note}`;
+    case"assign":return`assigned it to <b>${esc(v(h.new_value))}</b>`;
+    case"unassign":return`took it off <b>${esc(v(h.old_value))}</b>`;
+    case"reassign":return`reassigned it from <b>${esc(v(h.old_value))}</b> to <b>${esc(v(h.new_value))}</b>${note}`;
+    default:{const f=H_FIELD[h.field]||h.field;return h.field==="brief"?"edited the brief":`changed the ${esc(f)}: ${esc(v(h.old_value))} → <b>${esc(v(h.new_value))}</b>`}
+  }
+}
+const histRow=(h,withTask)=>`<div class="hist-row"><span class="muted mono">${esc(histWhen(h.at))}</span><span><b style="font-weight:600">${esc(h.actor)}</b> ${histText(h)}${withTask?` <span class="muted">· ${esc(h.task_id)} ${esc(h.task_title||"")}</span>`:""}</span></div>`;
+async function showTaskHistory(id){
+  const box=$("#histBox");if(!box)return;const t=S.tasks.find(x=>x._id===id);
+  box.innerHTML=`<div class="muted" style="padding:6px 0">Loading the history…</div>`;
+  const {data,error}=await sb.from("task_history").select("*").eq("task_id",t?.id||id).order("at",{ascending:false}).limit(300);
+  if(!$("#histBox"))return;
+  box.innerHTML=error?`<div class="notice">${esc(errMsg(error,"Couldn't load the history"))}</div>`:`<div class="hist">${(data||[]).map(h=>histRow(h,false)).join("")||'<span class="muted">No changes recorded yet. Changes are recorded from 8 Dec 2026.</span>'}</div><div class="muted" style="font-size:11.5px;margin-top:4px">Recorded by the database. Nobody can edit or delete these entries.</div>`;
+}
+async function loadAway(){
+  if(!S.me||S.isClient)return;
+  const {data}=await sb.from("task_history").select("task_id,task_title,at,actor,new_value,note").in("action",["reassign","unassign"]).eq("old_value",S.me).neq("actor",S.me).gte("at",new Date(Date.now()-7*864e5).toISOString()).order("at",{ascending:false}).limit(20);
+  S.awayFromMe=data||[];try{updateBell()}catch(_){}
+}
+function openReassign(id){
+  const t=S.tasks.find(x=>x._id===id);if(!t)return;
+  const ppl=S.team.filter(p=>p.active!==false&&p.role!=="client"&&p.name!==t.owner).sort((a,b)=>(a.dept||"").localeCompare(b.dept||"")||a.name.localeCompare(b.name));
+  const depts=[...new Set(ppl.map(p=>p.dept||"Other"))];
+  const host=document.createElement("div");host.id="reassignHost";
+  host.innerHTML=`<div class="scrim" data-reclose="1" style="z-index:40"></div><div class="bmodal" role="dialog" aria-modal="true" aria-labelledby="rah" style="z-index:41;max-width:460px;height:auto">
+   <header><div><div class="eyebrow">${esc(t.id)} · ${esc(t.client||"")}</div><h2 id="rah" style="margin-top:4px">Reassign: ${esc(t.title)}</h2><div class="muted">Now with ${esc(t.owner||"nobody")}</div></div><button class="btn ghost" data-reclose="1" aria-label="Close">✕</button></header>
+   <div class="content" style="display:flex;flex-direction:column;gap:12px;padding:16px 20px">
+    <div class="field"><label for="ra-to">Give it to</label><select id="ra-to"><option value="">Pick a person</option>${depts.map(d=>`<optgroup label="${esc(d)}">${ppl.filter(p=>(p.dept||"Other")===d).map(p=>`<option value="${esc(p.name)}"${p.name===t.owner?" disabled":""}>${esc(p.name)}${p.position?` — ${esc(p.position)}`:""}</option>`).join("")}</optgroup>`).join("")}</select></div>
+    <div class="field"><label for="ra-note">Why (optional, both people see it)</label><input id="ra-note" maxlength="300" placeholder="e.g. Ritesh handles Meta ads this week"></div>
+    <div class="notice" style="font-size:12.5px">${esc(first(t.owner||""))||"The previous owner"} is told the task is no longer theirs, and the new person gets it in My tasks with an alert. The change is saved in the task's history.</div>
+   </div>
+   <footer style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line)"><button class="btn" data-reclose="1">Cancel</button><button class="btn primary" data-resave="${esc(t._id)}">Reassign</button></footer></div>`;
+  document.body.appendChild(host);setTimeout(()=>$("#ra-to")?.focus(),30);
+}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest?.("[data-histtask],[data-reassign],[data-reclose],[data-resave],[data-histmore]");if(!b)return;e.preventDefault();e.stopPropagation();const d=b.dataset;
+  if(d.histtask){if($("#histBox")?.innerHTML.trim()){$("#histBox").innerHTML="";return}showTaskHistory(d.histtask);return}
+  if(d.reassign){openReassign(d.reassign);return}
+  if(d.reclose){$("#reassignHost")?.remove();return}
+  if(d.histmore){S.histLimit=(S.histLimit||200)+200;loadHistory();return}
+  if(d.resave){const to=$("#ra-to").value,note=$("#ra-note").value.trim(),t=S.tasks.find(x=>x._id===d.resave);if(!to){toast("Pick who gets it");$("#ra-to").focus();return}
+    b.disabled=true;b.textContent="Reassigning…";
+    const {data,error}=await sb.rpc("reassign_task",{p_id:t.id,p_to:to,p_note:note||null});
+    if(error){b.disabled=false;b.textContent="Reassign";toast(errMsg(error,"Couldn't reassign"));return}
+    if(data)applyRow("tasks",data);$("#reassignHost")?.remove();toast(`${t.id} is now with ${to}`);
+    if(S.tasks.find(x=>x._id===d.resave))openTask(d.resave);else closeDrawer();render();return}
+},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#reassignHost")){e.stopPropagation();$("#reassignHost").remove()}},true);
+async function loadHistory(){
+  const f=S.histF||{};let q=sb.from("task_history").select("*").order("at",{ascending:false}).limit(S.histLimit||200);
+  if(f.action)q=q.eq("action",f.action);if(f.actor)q=q.eq("actor",f.actor);if(f.from)q=q.gte("at",new Date(f.from+"T00:00:00").toISOString());
+  if(f.q){const x=f.q.replace(/[%,()]/g," ").trim();if(x)q=q.or(`task_id.ilike.%${x}%,task_title.ilike.%${x}%`)}
+  S.hist={loading:true,rows:S.hist?.rows||[]};if(S.tab==="history")renderView();
+  const {data,error}=await q;S.hist={rows:data||[],error:error?errMsg(error,"Couldn't load"):null};if(S.tab==="history")renderView();
+}
+function vHistory(){
+  if(!S.hist){setTimeout(loadHistory,0);S.hist={loading:true,rows:[]}}
+  const f=S.histF||{},h=S.hist,people=S.team.filter(p=>p.role!=="client").map(p=>p.name).sort();
+  const opt=(v,cur,l)=>`<option value="${esc(v)}"${v===(cur||"")?" selected":""}>${esc(l||v)}</option>`;
+  return`<div class="head"><div><div class="eyebrow">Proof of who changed what · recorded by the database</div><h1>Change history</h1><p>Every task added, edited, deleted, moved, assigned and reassigned, with who did it and when. Nobody can edit or delete these entries, so if someone says they didn't make a change, check here. Recording started on 8 Dec 2026.</p></div></div>
+  <section class="panel"><header><h2>Changes</h2><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <input data-histf="q" placeholder="Task ID or title" value="${esc(f.q||"")}" style="width:160px">
+    <select data-histf="action" aria-label="Kind of change">${opt("",f.action,"All changes")}${opt("reassign",f.action,"Reassigned")}${opt("assign",f.action,"Assigned")}${opt("status",f.action,"Status changed")}${opt("edit",f.action,"Edited")}${opt("add",f.action,"Added")}${opt("delete",f.action,"Deleted")}</select>
+    <select data-histf="actor" aria-label="Changed by">${opt("",f.actor,"Anyone")}${people.map(n=>opt(n,f.actor)).join("")}${opt("System",f.actor)}${opt("Client portal",f.actor)}</select>
+    <input type="date" data-histf="from" value="${esc(f.from||"")}" aria-label="From date"></div></header>
+    ${h.error?`<div class="empty">${esc(h.error)}</div>`:h.loading&&!h.rows.length?`<div class="empty">Loading…</div>`:h.rows.length?`<div class="hist" style="padding:6px 16px 12px">${h.rows.map(r=>histRow(r,true)).join("")}</div>${h.rows.length>=(S.histLimit||200)?`<div style="padding:0 16px 14px"><button class="btn sm" data-histmore="1">Show older</button></div>`:""}`:`<div class="empty">No changes match.</div>`}
+  </section>`;
+}
+document.addEventListener("change",e=>{const el=e.target.closest?.("[data-histf]");if(!el)return;S.histF={...(S.histF||{}),[el.dataset.histf]:el.value};S.histLimit=200;loadHistory()});
 /* ---------- CEO: one line per person per day (same lines as the daily email) ---------- */
 function digestDefaultDay(){const t=todayISO(),wd=new Date(t+"T00:00:00").getDay();return addDays(t,wd===1?-2:-1)}
 async function loadDigest(day){
@@ -4721,10 +4810,11 @@ function openTask(id,opts={}){
     ${brief.length?`<div class="section-title">Creative brief</div><div class="form">${brief.map(([l,k])=>ro(l,k==="postDate"?fmtD(t[k]):t[k])).join("")}</div>`:""}
     <div class="section-title">Details</div>
     <div class="form">${ro("Added by",t.raisedBy)}${ro("Added on",fmtD(t.raised))}${ro("Type",t.type)}${ro("Revision round",t.revision??0)}${t.doneOn?ro("Done on",fmtD(t.doneOn)):""}${t.approvedBy?ro("Approved by",t.approvedBy):""}</div>
-    <div class="section-title">Activity</div>
+    <div class="section-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px">Activity <button class="btn sm ghost" data-histtask="${esc(t._id)}">🕘 Change history</button></div>
+    <div id="histBox"></div>
     <div class="log">${(t.log||[]).slice().reverse().map(l=>`<div><span class="muted mono">${esc(String(l.at).slice(5,16))}</span><span><b style="font-weight:600">${esc(l.by)}</b> ${esc(l.text)}</span></div>`).join("")||'<span class="muted">No activity yet.</span>'}</div>
   </div>
-  <footer>${isMgr&&full&&["Internal review","Client approval"].includes(t.status)?`<button class="btn" data-act="changes" data-id="${esc(t._id)}">Ask for changes</button>`:""}${mode?`<button class="btn" data-close="1">Cancel</button><button class="btn primary" data-save="${esc(t._id)}">Save</button>`:`<button class="btn" data-close="1">Close</button>`}</footer></aside>`;
+  <footer>${canReassign(t)?`<button class="btn" data-reassign="${esc(t._id)}" style="margin-right:auto">⇄ Reassign</button>`:""}${isMgr&&full&&["Internal review","Client approval"].includes(t.status)?`<button class="btn" data-act="changes" data-id="${esc(t._id)}">Ask for changes</button>`:""}${mode?`<button class="btn" data-close="1">Cancel</button><button class="btn primary" data-save="${esc(t._id)}">Save</button>`:`<button class="btn" data-close="1">Close</button>`}</footer></aside>`;
   const focusEl=opts.focus&&$("#d-"+opts.focus);
   if(opts.block&&$("#d-status")&&[...$("#d-status").options].some(o=>o.value==="Blocked"))$("#d-status").value="Blocked";
   (focusEl||$(".drawer .btn.ghost")).focus();
@@ -5537,6 +5627,8 @@ function notifItems(){
       out.push({at:String(l.at||""),by:l.by,text:l.text,t});
     }
   }
+  for(const h of S.awayFromMe||[]){const live=S.tasks.find(x=>x._id===h.task_id);
+    out.push({at:histStamp(h.at),by:h.actor,text:`moved this task from you to ${h.new_value||"nobody"}${h.note?" · "+h.note:""} — it is no longer yours`,t:live||{_id:"",id:h.task_id,title:h.task_title||"",client:""}})}
   return out.sort((a,b)=>b.at.localeCompare(a.at)).slice(0,60);
 }
 let lastUnread=-1;
@@ -5557,7 +5649,7 @@ function openNotifs(){
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dnf" style="width:min(460px,100%)">
   <header><div><div class="eyebrow">Updates on your work</div><h2 id="dnf" style="margin-top:4px">Notifications</h2></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
   <div class="content" style="gap:0">${canDesk?`<div class="notice green" style="margin-bottom:12px">Get a pop-up on your computer when something changes while At Buzz HQ is open. <button class="btn sm" data-desktop="1" style="margin-left:6px">Turn on</button></div>`:""}
-  ${items.length?items.map(i=>`<button class="notif ${i.at>seen?"new":""}" data-notiftask="${esc(i.t._id)}"><i></i><span><b>${esc(i.by)}</b> ${esc(i.text)}<small>${esc(i.t.id)} · ${esc(i.t.title)} · ${esc(i.t.client||"")} · ${esc(i.at.slice(5,16))}</small></span></button>`).join(""):`<div class="empty">Nothing yet. When someone assigns you work, sends it back or approves it, it shows up here.</div>`}</div>
+  ${items.length?items.map(i=>`<button class="notif ${i.at>seen?"new":""}" ${i.t._id?`data-notiftask="${esc(i.t._id)}"`:"disabled"}><i></i><span><b>${esc(i.by)}</b> ${esc(i.text)}<small>${esc(i.t.id)} · ${esc(i.t.title)} · ${esc(i.t.client||"")} · ${esc(i.at.slice(5,16))}</small></span></button>`).join(""):`<div class="empty">Nothing yet. When someone assigns you work, sends it back or approves it, it shows up here.</div>`}</div>
   <footer><button class="btn" data-close="1">Close</button>${items.length?`<button class="btn primary" data-readall="1">Mark all as read</button>`:""}</footer></aside>`;
   setTimeout(markAllRead,1500);
 }
