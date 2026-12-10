@@ -730,7 +730,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-08b";
+const HQ_BUILD="2026-12-10a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -815,8 +815,10 @@ function managerScope(name){
   tasks.forEach(t=>t.owner&&names.add(t.owner));
   return{all:false,tasks,posts,people:S.team.filter(p=>names.has(p.name)),clients:[...cl]};
 }
+const isDummy=x=>String(x?.id||x?._id||"").startsWith("DUMMY-");
+const DUMMY_NOTE=`<div class="notice warn"><b>DUMMY · example only.</b> This is a sample to learn from. Everyone can view it, but nobody can change it.</div>`;
 function canEditTask(t){
-  if(!S.canWrite)return false;
+  if(!S.canWrite||isDummy(t))return false;
   const r=role();
   if(r==="ceo")return"full";
   if(r==="manager"&&managerScope(S.me).tasks.includes(t))return"full";
@@ -4523,7 +4525,7 @@ document.addEventListener("keydown",e=>{const card=e.target.closest?.(".brief-ca
 const markLong=el=>{requestAnimationFrame(()=>el.classList.toggle("long",el.scrollHeight>el.clientHeight+4))};
 /* ---------- Reassign + change history (task_history is written only by the database) ---------- */
 function canReassign(t){
-  if(!S.canWrite||!t||S.isClient)return false;const me=S.me,r=role();
+  if(!S.canWrite||!t||S.isClient||isDummy(t))return false;const me=S.me,r=role();
   return r==="ceo"||r==="manager"||t.raisedBy===me||t.owner===me||t.am===me||(isCoord(me)&&isDesk(t))||(isProdCoord(me)&&(t.dept==="Production"||t.type==="Shoot"));
 }
 const histStamp=at=>{const d=new Date(at);return isNaN(d)?String(at||""):`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
@@ -4789,7 +4791,7 @@ function openTask(id,opts={}){
   <header><div style="min-width:0"><div class="rowline muted"><span class="mono">${esc(t.id)}</span><span class="tag">${esc(t.dept)}</span>${flagChip(t)}${selfRaised(t)?`<span class="self">Self-added</span>`:""}</div><h2 id="dt" style="margin-top:6px">${esc(t.title)}</h2><div class="muted">${esc(t.client)}${t.am?` · AM ${esc(t.am)}`:""}</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
   <div class="content">
     <div class="flow">${FLOW.map((s,i)=>`<span class="${s===t.status?"on":i<fi?"past":""}">${s}</span>`).join("")}${["Blocked","On hold"].includes(t.status)?`<span class="stop">${t.status}</span>`:""}</div>
-    ${!mode?`<div class="notice">You can see this task. Its owner and the managers on this client update it.</div>`:""}
+    ${isDummy(t)?DUMMY_NOTE:!mode?`<div class="notice">You can see this task. Its owner and the managers on this client update it.</div>`:""}
     ${deskM&&isShootTask(t)&&isProdCoord(S.me)?`<div class="notice green">Production Coordinator: you can change who shoots, the shoot date, priority and status.</div>`:""}
     ${deskM&&!(isShootTask(t)&&isProdCoord(S.me))?`<div class="notice green">Design desk: you can change the designer, due date and priority. The Account Manager approves the work.</div>`:""}
     ${t.qcBy?`<div class="notice green">Quality checked by ${esc(t.qcBy)}</div>`:""}
@@ -4851,21 +4853,22 @@ function openPost(id){
   const p=S.posts.find(x=>x._id===id);if(!p)return;
   S.drawer={kind:"post",id};
   const r=role();
-  const can=S.canWrite&&(r==="ceo"||(r==="manager"&&managerScope(S.me).posts.includes(p))||p.designer===S.me);
+  const dum=isDummy(p);
+  const can=!dum&&S.canWrite&&(r==="ceo"||(r==="manager"&&managerScope(S.me).posts.includes(p))||p.designer===S.me);
   const ro=(l,v)=>`<div class="field"><label>${l}</label><div class="ro">${esc(v||"—")}</div></div>`;
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dp">
   <header><div><div class="muted" style="font-size:12px">${esc(p.platform)} · ${esc(p.format)} · goes live ${fmtD(p.date)}${p.postTime?` at ${t12(p.postTime)}`:""}</div><h2 id="dp" style="margin-top:4px">${esc(p.caption||"Post")}</h2><div class="muted">${esc(p.client)} · AM ${esc(p.am)}</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
   <div class="content"><div class="form">
     ${(()=>{const mb=moodboardOf(p.client,String(p.date||"").slice(0,7));return mb?`<div class="field full mb-inpost"><label>Moodboard for ${esc(monthName(String(p.date).slice(0,7)))}</label><a href="${esc(mb.url)}" target="_blank" rel="noopener noreferrer">🎨 Open moodboard (${esc(linkHost(mb.url))}) ↗</a>${mb.label?`<span class="muted" style="font-size:12px">${esc(mb.label)}</span>`:""}</div>`:""})()}
-    ${canPlanPosts(p.client)?`<div class="field"><label for="dp-time">Posting time</label><input id="dp-time" type="time" step="300" value="${esc(p.postTime||"")}"></div><div class="field"><label for="dp-date">Goes live on</label><input id="dp-date" type="date" value="${esc(String(p.date||"").slice(0,10))}"></div>${(()=>{const sl=slotsFor(p.client,p.platform);return sl?.times?.length?`<div class="field full pt-sugg"><span class="muted">${esc(p.client)} usually posts on ${esc(p.platform)} at</span> ${sl.times.map(t=>`<button class="pt-pick ${p.postTime===t?"on":""}" data-ptpickp="${t}">${t12(t)}</button>`).join("")}</div>`:`<div class="field full pt-sugg"><span class="muted">No usual ${esc(p.platform||"")} times for ${esc(p.client)} yet.</span> <button class="btn sm ghost" data-slots="${esc(p.client)}">Set posting times</button></div>`})()}`:p.postTime?ro("Posting time",t12(p.postTime)):""}
+    ${dum?DUMMY_NOTE:""}${!dum&&canPlanPosts(p.client)?`<div class="field"><label for="dp-time">Posting time</label><input id="dp-time" type="time" step="300" value="${esc(p.postTime||"")}"></div><div class="field"><label for="dp-date">Goes live on</label><input id="dp-date" type="date" value="${esc(String(p.date||"").slice(0,10))}"></div>${(()=>{const sl=slotsFor(p.client,p.platform);return sl?.times?.length?`<div class="field full pt-sugg"><span class="muted">${esc(p.client)} usually posts on ${esc(p.platform)} at</span> ${sl.times.map(t=>`<button class="pt-pick ${p.postTime===t?"on":""}" data-ptpickp="${t}">${t12(t)}</button>`).join("")}</div>`:`<div class="field full pt-sugg"><span class="muted">No usual ${esc(p.platform||"")} times for ${esc(p.client)} yet.</span> <button class="btn sm ghost" data-slots="${esc(p.client)}">Set posting times</button></div>`})()}`:p.postTime?ro("Posting time",t12(p.postTime)):""}
     ${can?`<div class="field"><label for="dp-status">Stage</label><select id="dp-status">${POST_STATUSES.map(s=>`<option ${s===p.status?"selected":""}>${s}</option>`).join("")}</select></div>`:ro("Stage",p.status)}
     ${ro("Designer / editor",p.designer)}${ro("Content pillar",p.pillar)}${ro("Internal approval",fmtD(p.intApproval))}${ro("Client approval",fmtD(p.clientApproval))}
     ${can?`<div class="field full"><label for="dp-media">Media / Canva link</label><input id="dp-media" value="${esc(p.media||"")}"></div><div class="field full"><label for="dp-url">Post URL (after publishing)</label><input id="dp-url" value="${esc(p.url||"")}"></div>`:ro("Media link",p.media)+ro("Post URL",p.url)}
   </div></div>
-  ${canMarkPosted(p)?`<div class="content" style="padding-top:0"><div class="section-title">${isDelivered(p)?"Posted · delivered":"Mark as posted"}</div>
+  ${!dum&&canMarkPosted(p)?`<div class="content" style="padding-top:0"><div class="section-title">${isDelivered(p)?"Posted · delivered":"Mark as posted"}</div>
     ${isDelivered(p)?`<div class="notice green">${p.detectedBy==="auto"?"🤖 Found automatically: posted":"Posted"} ${fmtD(p.postedAt||p.date)}${p.postedBy&&p.detectedBy!=="auto"?` by ${esc(p.postedBy)}`:""}: ${linkOut(p.url,"View post")}. Counted as delivered and shown in the client portal.</div>`:`<p class="muted" style="margin:0;font-size:13px">Once it's live, paste the post link. It counts as delivered and the client sees it in their portal.</p>`}
     <div class="form"><div class="field full"><label for="mp-url">Live post link</label><input id="mp-url" type="url" value="${esc(p.url||"")}" placeholder="https://www.instagram.com/p/…"></div><div class="field"><label for="mp-date">Posted on</label><input id="mp-date" type="date" value="${esc(p.postedAt||(p.date&&p.date<=todayISO()?p.date:todayISO()))}"></div><div class="field" style="justify-content:flex-end"><button class="btn primary" data-markposted="${esc(p._id)}">${isDelivered(p)?"Update link":"Mark posted"}</button></div></div></div>`:""}
-  <footer>${S.isClient?"":`<button class="btn" data-shareappr="${esc(p._id)}">📤 Share for approval</button><span style="margin-right:auto"></span>`}<button class="btn" data-close="1">${can?"Cancel":"Close"}</button>${can?`<button class="btn primary" data-savepost="${esc(p._id)}">Save</button>`:""}</footer></aside>`;
+  <footer>${S.isClient||dum?"":`<button class="btn" data-shareappr="${esc(p._id)}">📤 Share for approval</button><span style="margin-right:auto"></span>`}<button class="btn" data-close="1">${can?"Cancel":"Close"}</button>${can?`<button class="btn primary" data-savepost="${esc(p._id)}">Save</button>`:""}</footer></aside>`;
 }
 function openNew(){
   S.drawer={kind:"new"};
