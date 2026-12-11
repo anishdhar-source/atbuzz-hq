@@ -180,6 +180,25 @@ tbody tr.click:hover td{background:var(--sunk)}
 .dg-row.quiet b{color:var(--bad)}.dg-row.leave{opacity:.7}
 .dg-h{padding:10px 16px 0;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 @media (max-width:640px){.dg-list{grid-template-columns:1fr}}
+.td-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start}
+.td-list{list-style:none;margin:0;padding:0}
+.td-list li{display:flex;gap:10px;align-items:flex-start;padding:9px 14px;border-top:1px solid var(--line)}
+.td-list li:first-child{border-top:0}
+.td-list li.done .td-t{text-decoration:line-through;color:var(--muted)}
+.td-list input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:none;accent-color:var(--green)}
+.td-t{flex:1;min-width:0;overflow-wrap:anywhere}
+.td-from{font-size:11.5px;color:var(--warn,#b26b00);margin-left:6px;white-space:nowrap}
+.td-del{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:0 4px}
+.td-add{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
+.td-add input{flex:1;min-width:0}
+.td-auto{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:9px 14px;cursor:pointer;color:inherit;font:inherit}
+.td-auto:first-child{border-top:0}
+.td-auto:hover{background:var(--surface-2,rgba(0,0,0,.03))}
+.td-auto .k{font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:99px;white-space:nowrap;background:var(--bg,#f3f3f3)}
+.td-auto .k.bad{background:var(--bad-bg);color:var(--bad)}
+.td-team{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.td-pc header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.td-pc .td-list li{padding:6px 14px;font-size:13.5px}
 .ou-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;padding:14px}
 .ou-card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
 section.panel>.ou-card{margin:14px}
@@ -731,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-11a";
+const HQ_BUILD="2026-12-11b";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -840,7 +859,7 @@ const isShootTask=t=>t.dept==="Production"||t.type==="Shoot";
 function splitPeople(){S.team=S.allPeople.filter(p=>p.active!==false);S.former=S.allPeople.filter(p=>p.active===false&&p.role!=="client")}
 function setSync(text,live){const el=$("#sync");el.className="sync"+(live?" live":"");el.querySelector("span").textContent=text}
 const CFG=window.ABHQ_CONFIG||{};
-const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback","designer_drive","output_updates"];
+const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback","designer_drive","output_updates","todos"];
 const camel=k=>k.replace(/_([a-z0-9])/g,(m,c)=>c.toUpperCase());
 const snakeK=k=>k.replace(/[A-Z]/g,m=>"_"+m.toLowerCase());
 function fromRow(r){const o={};for(const k in r){if(r[k]!==null)o[camel(k)]=r[k]}o._id=r.id;return o}
@@ -903,6 +922,7 @@ async function loadTable(t){
   if(t==="workdays")q=q.gte("day",ws);
   if(t==="work_updates")q=q.gte("day",ws);
   if(t==="official_attendance")q=q.gte("day",ws);
+  if(t==="todos")q=q.or(`done.eq.false,day.gte.${addDays(todayISO(),-10)}`);
   let data,error;try{({data,error}=await q)}catch(e){error=e}
   if(error){console.warn(t,error);
     {const ln={people:"allPeople",delivery_checks:"checks",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",work_updates:"workUpdates",official_attendance:"official",app_settings:"appSettings",posting_slots:"slots",client_feedback:"feedback",sop_acks:"sopAcks"}[t]||t;
@@ -922,6 +942,7 @@ async function loadTable(t){
     if(t==="sop_acks"){S.sopAcks=[];return true}
     if(t==="designer_drive"){S.designerDrive=[];return true}
     if(t==="output_updates"){S.outputs=[];return true}
+    if(t==="todos"){S.todos=[];return true}
     if(["leaves","leads","kras","workdays","bills"].includes(t)){S[t]=[];return true}setSync("Couldn't load "+t,false);return false}
   const rows=data.map(fromRow);
   if(t==="people"){S.allPeople=rows;splitPeople()}
@@ -937,6 +958,7 @@ async function loadTable(t){
   else if(t==="bills")S.bills=rows;
   else if(t==="designer_drive")S.designerDrive=rows;
   else if(t==="output_updates")S.outputs=rows;
+  else if(t==="todos")S.todos=rows;
   else if(t==="kra_reviews")S.kraReviews=rows;
   else if(t==="client_forms")S.forms=rows;
   else if(t==="client_links")S.links=rows;
@@ -964,7 +986,7 @@ function applyRow(t,row,removed){
   if(t==="client_team"){const k=r=>r.client+"|"+r.person+"|"+r.role;const list=S.clientTeam.filter(x=>k(x)!==k(row));if(!removed)list.push(fromRow(row));S.clientTeam=list;return}
   const key=(t==="clients"||t==="offices")?"name":"id";
   if(t==="designer_drive"){queueReload(t);return}
-  const listName={people:"allPeople",clients:"clients",tasks:"tasks",posts:"posts",reports:"reports",delivery_checks:"checks",leaves:"leaves",leads:"leads",kras:"kras",workdays:"workdays",bills:"bills",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",offices:"offices",work_updates:"workUpdates",app_settings:"appSettings",sops:"sops",notes:"notes",client_feedback:"feedback",output_updates:"outputs"}[t];
+  const listName={todos:"todos",people:"allPeople",clients:"clients",tasks:"tasks",posts:"posts",reports:"reports",delivery_checks:"checks",leaves:"leaves",leads:"leads",kras:"kras",workdays:"workdays",bills:"bills",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",offices:"offices",work_updates:"workUpdates",app_settings:"appSettings",sops:"sops",notes:"notes",client_feedback:"feedback",output_updates:"outputs"}[t];
   const list=S[listName].slice();
   const idx=list.findIndex(x=>(key==="name"?x.name:x._id)===row[key]);
   if(removed){if(idx>=0)list.splice(idx,1)}
@@ -1086,6 +1108,7 @@ function toast(msg){const h=$("#toastHost");h.innerHTML=`<div class="toast" role
 /* ---------- tabs ---------- */
 function tabsFor(){
   const t=tabsForBase();if(S.isClient||S.portalPreview)return t;
+  t.splice(t[0]&&["overview","today","desk","pipeline","shoots","attendance","delivery"].includes(t[0][0])?1:0,0,["todo","Today's to-do"]);
   t.splice(1,0,["cycle","Account cycle"]);
   const i=t.findIndex(x=>x[0]==="how");t.splice(i<0?t.length:i,0,["schedule","Schedule"],["notes","Notes"],["sop","SOPs & policies"]);
   if(canVault())t.splice(t.findIndex(x=>x[0]==="sop")+1,0,["vault","🔒 Vault"]);
@@ -1118,7 +1141,7 @@ function tabsForBase(){
   if(canLinksTab())t.push(["links","Brand links"]);
   t.push(["done","Done"]);if(hasKra(me)||reportsTree(me).size>1)t.push(["kra",hasKra(me)&&reportsTree(me).size===1?"My KRA & KPI":"KRA & KPI"]);if(!prod)t.push(["how","How work moves"]);return t;
 }
-const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "outputs": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "history": "clock", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt"};
+const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"todo": "check", "overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "outputs": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "history": "clock", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt"};
 const navIcon=k=>NAV_ICON[k]?`<svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAV_ICON_P[NAV_ICON[k]]}"/></svg>`:"";
 function openDeepPost(tries=0){
   if(document.querySelector(".wmodal")&&tries<200){setTimeout(()=>openDeepPost(tries+1),600);return}
@@ -1130,7 +1153,7 @@ function openDeepPost(tries=0){
   if(tabsFor().some(t=>t[0]==="calendar")){S.tab="calendar";render()}openPost(id);
 }
 const NAV_FOOT=`<div class="navfoot" aria-hidden="true"><span>At Buzz is part of</span><img src="brand/atraski-india-white.png" alt="" width="132" height="30"></div>`;
-const NAV_GROUPS=[["Work",["overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","calendar","links","outputs","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","history","sop","vault","how"]],["More",null]];
+const NAV_GROUPS=[["Work",["todo","overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","calendar","links","outputs","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","history","sop","vault","how"]],["More",null]];
 function tabCounts(){
   const c={},r=role(),me=S.me;
   if(r==="manager"){const sc=managerScope(me);c.approvals=sc.tasks.filter(t=>t.status==="Internal review").length;c.work=sc.tasks.filter(isOpen).length}
@@ -1138,6 +1161,7 @@ function tabCounts(){
   if(r==="ceo")c.work=S.tasks.filter(isOpen).length;
   {const n=fbOpen().filter(f=>{const cl=S.clients.find(x=>x.name===f.client);return r==="ceo"||isOps(me)||(cl&&isAmOf(cl,me))}).length;if(n){if(r==="ceo")c.overview=n;else c.today=n}}
   c.chat=chatUnread();
+  {const n=tdCount(me);if(n)c.todo=n}
   c.sop=sopUnread().length;
   if(role()==="finance"||role()==="ceo")c.delivery=(S.checks||[]).filter(x=>x.billRequestedAt&&!x.invoiced).length;
   if(isAdminUI())c.pipeline=S.leads.filter(l=>l.stage==="Won"&&!l.clientName).length;
@@ -1181,7 +1205,7 @@ function renderView(){
   if(!S.identityKnown||!S.live){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>Loading your workspace</h1><p>Tasks, posts, clients and the team load from the shared workspace.</p></div></div>`;return}
   if(!S.team.length){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>No team yet</h1><p>Add your team in Supabase first (see SETUP.md).</p></div></div>`;return}
   if(S.tab==="notes"&&S.noteEdit&&$("#nt-body")&&!S.noteRerender)return;S.noteRerender=false;
-  const fn={history:vHistory,links:vLinks,outputs:vOutputs,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,revenue:vRevenue,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
+  const fn={todo:vTodo,history:vHistory,links:vLinks,outputs:vOutputs,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,revenue:vRevenue,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
   v.innerHTML=fn();
   if(S.tab==="chat")afterChatRender();
   if(S.tab==="sop")watchSopEnd();
@@ -1675,6 +1699,87 @@ function myCard(t){
   <div>${statusChip(t.status)}</div>
   <div class="actions">${next.map(([to,l],i)=>`<button class="btn sm ${i===0?"primary":""}" data-act="move" data-to="${to}" data-id="${esc(t._id)}">${l}</button>`).join("")}${!["Blocked","Client approval","Internal review"].includes(t.status)?`<button class="btn sm" data-task="${esc(t._id)}" data-focus="remarks" data-block="1">I'm blocked</button>`:""}<button class="btn sm ghost" data-task="${esc(t._id)}">Open</button></div></article>`;
 }
+/* ===== Today's to-do: auto list from work + each person's own checklist ===== */
+const tdDayOf=ts=>{const d=new Date(ts);return isNaN(d)?"":d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+function tdItems(who){
+  const today=todayISO();
+  const l=(S.todos||[]).filter(x=>x.person===who&&(!x.done||tdDayOf(x.doneAt||x.updatedAt)===today||x.day===today));
+  return l.sort((a,b)=>(a.done-b.done)||String(a.day).localeCompare(String(b.day))||((a.sort||0)-(b.sort||0))||String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+function tdAuto(who){
+  const today=todayISO(),out=[];
+  S.tasks.filter(t=>t.owner===who&&isOpen(t)&&!isDummy(t)).forEach(t=>{
+    if(t.status==="Blocked")out.push({k:"Blocked",bad:true,t:`${t.client}: ${t.title}`,task:t._id,o:0});
+    else if(t.due&&t.due<today&&!["Internal review","Client approval"].includes(t.status))out.push({k:"Overdue",bad:true,t:`${t.client}: ${t.title}`,task:t._id,o:1});
+    else if(t.due===today&&!["Internal review","Client approval"].includes(t.status))out.push({k:"Due today",t:`${t.client}: ${t.title}`,task:t._id,o:2})});
+  S.tasks.filter(t=>t.status==="Internal review"&&t.owner!==who&&(t.am===who||t.raisedBy===who)&&!isDummy(t)).forEach(t=>out.push({k:"Review",t:`${t.client}: ${t.title} (by ${first(t.owner)||"—"})`,task:t._id,o:3}));
+  S.posts.filter(p=>p.date===today&&p.status!=="Published"&&(p.am===who||p.designer===who)&&!isDummy(p)).forEach(p=>out.push({k:"Goes live today",t:`${p.client}: ${p.platform||""} ${p.format||""}${p.postTime?" at "+t12(p.postTime):""}`,post:p._id,o:4}));
+  try{ouDue(who).forEach(d=>out.push({k:d.late?"Output link late":"Output link due",bad:d.late,t:d.kind==="am_weekly"?`${d.client}: weekly output link`:"Your 15-day files link",go:"outputs",o:5}))}catch(e){}
+  return out.sort((a,b)=>a.o-b.o);
+}
+const tdCount=who=>S.isClient||!who?0:tdAuto(who).length+tdItems(who).filter(x=>!x.done).length;
+const tdCanTeam=()=>role()==="ceo"||isOps(S.me)||reportsTree(S.me).size>1;
+function tdPeople(){
+  const me=S.me;
+  if(role()==="ceo"||isOps(me))return S.team.filter(p=>p.role!=="client"&&p.active!==false&&p.name!==me&&p.role!=="ceo").map(p=>p.name).sort();
+  return[...reportsTree(me)].filter(n=>n!==me).sort();
+}
+function tdAutoHtml(list,empty){
+  if(!list.length)return`<div class="empty">${empty}</div>`;
+  return list.map(a=>`<button class="td-auto" ${a.task?`data-task="${esc(a.task)}"`:a.post?`data-post="${esc(a.post)}"`:`data-tab-go="${esc(a.go)}"`}><span class="k ${a.bad?"bad":""}">${esc(a.k)}</span><span class="td-t">${esc(a.t)}</span></button>`).join("");
+}
+function tdListHtml(items,mine){
+  const today=todayISO();
+  return items.map(x=>`<li class="${x.done?"done":""}">${mine?`<input type="checkbox" data-tdtoggle="${esc(x._id)}" ${x.done?"checked":""} aria-label="Done: ${esc(x.text)}">`:`<span aria-hidden="true">${x.done?"☑":"☐"}</span>`}<span class="td-t">${esc(x.text)}${!x.done&&x.day&&x.day<today?`<span class="td-from">from ${new Date(x.day+"T00:00:00").toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})}</span>`:""}</span>${mine?`<button class="td-del" data-tddel="${esc(x._id)}" aria-label="Remove ${esc(x.text)}" title="Remove">✕</button>`:""}</li>`).join("");
+}
+function vTodo(){
+  const me=S.me,team=tdCanTeam(),mode=team?(S.tdMode||"mine"):"mine";
+  const dateTxt=new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long"});
+  const seg=team?`<div class="seg" role="group" aria-label="Whose to-do"><button data-tdmode="mine" aria-pressed="${mode==="mine"}">Mine</button><button data-tdmode="team" aria-pressed="${mode==="team"}">${role()==="ceo"||isOps(me)?"Everyone":"My team"}</button></div>`:"";
+  const head=`<div class="head"><div><div class="eyebrow">${esc(dateTxt)}</div><h1>Today's to-do</h1><p>${mode==="team"?"What each person has on today: their own checklist and what HQ found in their work.":"What HQ found in your work, plus your own checklist. Tick things off as you go; anything not done moves to tomorrow."}</p></div>${seg}</div>`;
+  if(mode==="team"){
+    const ppl=tdPeople();
+    const cards=ppl.map(n=>{const it=tdItems(n),au=tdAuto(n),dn=it.filter(x=>x.done).length,bad=au.filter(a=>a.bad).length,p=person(n);
+      return`<section class="panel td-pc"><header><h2 style="font-size:15px">${esc(n)}</h2><span class="muted" style="font-size:12.5px">${esc(p?.dept||"")}</span></header>
+      <div class="muted" style="padding:0 14px 6px;font-size:12.5px">${it.length?`☑ ${dn} of ${it.length} done`:"No checklist yet"} · ${au.length?`${au.length} from work${bad?` (${bad} overdue or blocked)`:""}`:"nothing due from work"}</div>
+      ${it.length?`<ul class="td-list">${tdListHtml(it,false)}</ul>`:""}
+      ${au.length?`<div style="border-top:1px solid var(--line)">${tdAutoHtml(au.slice(0,4),"")}${au.length>4?`<div class="muted" style="padding:6px 14px;font-size:12.5px">+${au.length-4} more</div>`:""}</div>`:""}</section>`}).join("");
+    return head+(ppl.length?`<div class="td-team">${cards}</div>`:`<section class="panel"><div class="empty">Nobody reports to you yet.</div></section>`);
+  }
+  const it=tdItems(me),au=tdAuto(me),dn=it.filter(x=>x.done).length;
+  return head+`<div class="td-cols">
+    <section class="panel"><header><h2>From your work</h2><span class="muted">Found by HQ</span></header>${tdAutoHtml(au,"Nothing overdue or due today. 🎉")}</section>
+    <section class="panel"><header><h2>My checklist</h2><span class="muted">${it.length?`${dn} of ${it.length} done`:"Your own list for today"}</span></header>
+      ${it.length?`<ul class="td-list">${tdListHtml(it,true)}</ul>`:`<div class="empty">Write what you plan to do today, one line each.</div>`}
+      <div class="td-add"><input id="td-new" maxlength="300" placeholder="e.g. Mail Nishant for the Vidveda creators shoot" aria-label="New to-do"><button class="btn primary" data-tdadd="1">Add</button></div>
+    </section></div>
+    <p class="muted" style="font-size:12.5px">${role()==="ceo"?"Only you":"Your manager"}${role()==="ceo"?"":", Operations and the CEO"} can see this list${role()==="ceo"?"":" too"}.</p>`;
+}
+async function tdAdd(){
+  const el=$("#td-new");if(!el)return;const text=el.value.trim();if(!text){el.focus();return}
+  if(hasMedia(text)){toast("Write the to-do as text. Share files as a Drive link.");return}
+  el.disabled=true;
+  const{data,error}=await sb.from("todos").insert({person:S.me,text,day:todayISO(),sort:(S.todos||[]).length}).select();
+  el.disabled=false;
+  if(error){toast("Couldn't add it: "+error.message);return}
+  if(data&&data[0])applyRow("todos",data[0]);
+  renderView();setTimeout(()=>$("#td-new")?.focus(),20);
+}
+async function tdUpdate(id,patch){
+  const x=(S.todos||[]).find(t=>t._id===id);if(!x)return;
+  const{data,error}=await sb.from("todos").update(patch).eq("id",id).select();
+  if(error){toast("Couldn't save: "+error.message);renderView();return}
+  if(data&&data[0])applyRow("todos",data[0]);renderView();
+}
+async function tdDel(id){
+  const{error}=await sb.from("todos").delete().eq("id",id);
+  if(error){toast("Couldn't remove it: "+error.message);return}
+  S.todos=(S.todos||[]).filter(t=>t._id!==id);renderView();
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-tdadd],[data-tddel],[data-tdmode]");if(!b)return;e.stopPropagation();e.preventDefault();
+  if(b.dataset.tdadd)tdAdd();else if(b.dataset.tddel)tdDel(b.dataset.tddel);else{S.tdMode=b.dataset.tdmode;renderView()}},true);
+document.addEventListener("change",e=>{const c=e.target.closest?.("[data-tdtoggle]");if(!c)return;e.stopPropagation();tdUpdate(c.dataset.tdtoggle,{done:c.checked})},true);
+document.addEventListener("keydown",e=>{if(e.target.id==="td-new"&&e.key==="Enter"){e.preventDefault();e.stopPropagation();tdAdd()}},true);
 function vMine(){
   const me=S.me,p=person(me);
   const mine=S.tasks.filter(t=>t.owner===me&&isOpen(t)).sort(byUrgency);
