@@ -750,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-11d";
+const HQ_BUILD="2026-12-11e";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1735,10 +1735,11 @@ function tdAuto(who){
   return out.sort((a,b)=>a.o-b.o);
 }
 const tdCount=who=>S.isClient||!who?0:tdAuto(who).length+tdItems(who).filter(x=>!x.done).length;
-const tdCanTeam=()=>role()==="ceo"||isOps(S.me)||reportsTree(S.me).size>1;
+const tdSeesAll=()=>role()==="ceo"||(person(S.me)?.dept==="Operations");
+const tdCanTeam=()=>tdSeesAll()||reportsTree(S.me).size>1;
 function tdPeople(){
   const me=S.me;
-  if(role()==="ceo"||isOps(me))return S.team.filter(p=>p.role!=="client"&&p.active!==false&&p.name!==me&&p.role!=="ceo").map(p=>p.name).sort();
+  if(tdSeesAll())return S.team.filter(p=>p.role!=="client"&&p.active!==false&&p.name!==me&&p.role!=="ceo").map(p=>p.name).sort();
   return[...reportsTree(me)].filter(n=>n!==me).sort();
 }
 function tdAutoHtml(list,empty){
@@ -1750,18 +1751,29 @@ function tdListHtml(items,mine){
   return items.map(x=>`<li class="${x.done?"done":""}">${mine?`<input type="checkbox" data-tdtoggle="${esc(x._id)}" ${x.done?"checked":""} aria-label="Done: ${esc(x.text)}">`:`<span aria-hidden="true">${x.done?"☑":"☐"}</span>`}<span class="td-t">${esc(x.text)}${!x.done&&x.day&&x.day<today?`<span class="td-from">from ${new Date(x.day+"T00:00:00").toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})}</span>`:""}</span>${mine?`<button class="td-del" data-tddel="${esc(x._id)}" aria-label="Remove ${esc(x.text)}" title="Remove">✕</button>`:""}</li>`).join("");
 }
 function vTodo(){
-  const me=S.me,team=tdCanTeam(),mode=team?(S.tdMode||"mine"):"mine";
+  const me=S.me,team=tdCanTeam(),mode=team?(S.tdMode||(role()==="ceo"?"team":"mine")):"mine";
   const dateTxt=new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long"});
-  const seg=team?`<div class="seg" role="group" aria-label="Whose to-do"><button data-tdmode="mine" aria-pressed="${mode==="mine"}">Mine</button><button data-tdmode="team" aria-pressed="${mode==="team"}">${role()==="ceo"||isOps(me)?"Everyone":"My team"}</button></div>`:"";
+  const seg=team?`<div class="seg" role="group" aria-label="Whose to-do"><button data-tdmode="mine" aria-pressed="${mode==="mine"}">Mine</button><button data-tdmode="team" aria-pressed="${mode==="team"}">${tdSeesAll()?"Everyone":"My team"}</button></div>`:"";
   const head=`<div class="head"><div><div class="eyebrow">${esc(dateTxt)}</div><h1>Today's to-do</h1><p>${mode==="team"?"What each person has on today: their own checklist and what HQ found in their work.":"What HQ found in your work, plus your own checklist. Tick things off as you go; anything not done moves to tomorrow."}</p></div>${seg}</div>`;
   if(mode==="team"){
-    const ppl=tdPeople();
+    const ppl=tdPeople(),lay=S.tdLay||"list";
+    const all=ppl.map(n=>({n,it:tdItems(n),au:tdAuto(n)}));
+    const tot=all.reduce((a,x)=>a+x.it.length,0),dn=all.reduce((a,x)=>a+x.it.filter(i=>i.done).length,0),bad=all.reduce((a,x)=>a+x.au.filter(i=>i.bad).length,0),none=all.filter(x=>!x.it.length).map(x=>x.n);
+    const laySeg=`<div class="filters" style="justify-content:space-between;align-items:center"><div class="kpis" style="border:0;margin:0;flex:1"><div class="kpi"><b>${ppl.length}</b><span>People</span></div><div class="kpi"><b>${dn}/${tot}</b><span>Checklist done</span></div><div class="kpi"><b style="${bad?"color:var(--bad)":""}">${bad}</b><span>Overdue or blocked</span></div><div class="kpi"><b>${none.length}</b><span>No checklist yet</span></div></div><div class="seg" role="group" aria-label="Layout"><button data-tdlay="list" aria-pressed="${lay==="list"}">One list</button><button data-tdlay="cards" aria-pressed="${lay==="cards"}">By person</button></div></div>`;
+    if(lay==="list"){
+      const rows=all.flatMap(x=>{const p=person(x.n);const r=[];
+        x.it.forEach(i=>r.push(`<tr><td><b style="font-weight:600">${esc(x.n)}</b><div class="muted" style="font-size:12px">${esc(p?.dept||"")}</div></td><td>${i.done?"☑":"☐"}</td><td class="${i.done?"muted":""}" style="${i.done?"text-decoration:line-through":""}">${esc(i.text)}${!i.done&&i.day&&i.day<todayISO()?`<span class="td-from">from ${fmtD(i.day)}</span>`:""}</td><td class="muted">Own checklist</td></tr>`));
+        x.au.forEach(a=>r.push(`<tr class="click" ${a.task?`data-task="${esc(a.task)}"`:a.post?`data-post="${esc(a.post)}"`:`data-tab-go="${esc(a.go)}"`}><td><b style="font-weight:600">${esc(x.n)}</b><div class="muted" style="font-size:12px">${esc(p?.dept||"")}</div></td><td>•</td><td>${esc(a.t)}</td><td><span class="chip ${a.bad?"bad":""}">${esc(a.k)}</span></td></tr>`));
+        if(!r.length)r.push(`<tr><td><b style="font-weight:600">${esc(x.n)}</b><div class="muted" style="font-size:12px">${esc(p?.dept||"")}</div></td><td></td><td class="muted">Nothing written and nothing due</td><td></td></tr>`);
+        return r});
+      return head+laySeg+`<section class="panel"><div class="scroll"><table style="min-width:640px"><thead><tr><th>Person</th><th></th><th>To-do</th><th>Kind</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`;
+    }
     const cards=ppl.map(n=>{const it=tdItems(n),au=tdAuto(n),dn=it.filter(x=>x.done).length,bad=au.filter(a=>a.bad).length,p=person(n);
       return`<section class="panel td-pc"><header><h2 style="font-size:15px">${esc(n)}</h2><span class="muted" style="font-size:12.5px">${esc(p?.dept||"")}</span></header>
       <div class="muted" style="padding:0 14px 6px;font-size:12.5px">${it.length?`☑ ${dn} of ${it.length} done`:"No checklist yet"} · ${au.length?`${au.length} from work${bad?` (${bad} overdue or blocked)`:""}`:"nothing due from work"}</div>
       ${it.length?`<ul class="td-list">${tdListHtml(it,false)}</ul>`:""}
       ${au.length?`<div style="border-top:1px solid var(--line)">${tdAutoHtml(au.slice(0,4),"")}${au.length>4?`<div class="muted" style="padding:6px 14px;font-size:12.5px">+${au.length-4} more</div>`:""}</div>`:""}</section>`}).join("");
-    return head+(ppl.length?`<div class="td-team">${cards}</div>`:`<section class="panel"><div class="empty">Nobody reports to you yet.</div></section>`);
+    return head+laySeg+(ppl.length?`<div class="td-team">${cards}</div>`:`<section class="panel"><div class="empty">Nobody reports to you yet.</div></section>`);
   }
   const it=tdItems(me),au=tdAuto(me),dn=it.filter(x=>x.done).length;
   return head+`<div class="td-cols">
@@ -1793,8 +1805,8 @@ async function tdDel(id){
   if(error){toast("Couldn't remove it: "+error.message);return}
   S.todos=(S.todos||[]).filter(t=>t._id!==id);renderView();
 }
-document.addEventListener("click",e=>{const b=e.target.closest("[data-tdadd],[data-tddel],[data-tdmode]");if(!b)return;e.stopPropagation();e.preventDefault();
-  if(b.dataset.tdadd)tdAdd();else if(b.dataset.tddel)tdDel(b.dataset.tddel);else{S.tdMode=b.dataset.tdmode;renderView()}},true);
+document.addEventListener("click",e=>{const b=e.target.closest("[data-tdadd],[data-tddel],[data-tdmode],[data-tdlay]");if(!b)return;e.stopPropagation();e.preventDefault();
+  if(b.dataset.tdadd)tdAdd();else if(b.dataset.tddel)tdDel(b.dataset.tddel);else if(b.dataset.tdlay){S.tdLay=b.dataset.tdlay;renderView()}else{S.tdMode=b.dataset.tdmode;renderView()}},true);
 document.addEventListener("change",e=>{const c=e.target.closest?.("[data-tdtoggle]");if(!c)return;e.stopPropagation();tdUpdate(c.dataset.tdtoggle,{done:c.checked})},true);
 document.addEventListener("keydown",e=>{if(e.target.id==="td-new"&&e.key==="Enter"){e.preventDefault();e.stopPropagation();tdAdd()}},true);
 function vMine(){
