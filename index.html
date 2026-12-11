@@ -750,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-11c";
+const HQ_BUILD="2026-12-11d";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1708,7 +1708,7 @@ function vCalendar(){
 /* ===== Employee ===== */
 function myCard(t){
   const mine=t.raisedBy===S.me;
-  const next={"Requested":[["In progress","Start work"]],"In progress":mine?[["Done","Mark done"],["Internal review","Send for review"]]:[["Internal review","Send for review"]],"Blocked":[["In progress","Unblock"]],"On hold":[["In progress","Resume"]]}[t.status]||[];
+  const next={"Requested":[["In progress","Start work"]],"In progress":[["Done","Mark done"],["Internal review","Send for review"]],"Internal review":[["Done","Mark done"]],"Blocked":[["In progress","Unblock"]],"On hold":[["In progress","Resume"]]}[t.status]||[];
   return`<article class="mtask ${flag(t).c}"><div class="rowline"><span class="mono">${esc(t.id)}</span><span class="pri ${t.priority?.startsWith("P1")?"p1":""}">${esc(t.priority||"")}</span>${flagChip(t)}${mine?`<span class="self">Added by me</span>`:""}</div>
   <h3>${esc(t.title)}</h3><div class="muted" style="font-size:13px">${esc(t.client)} · ${esc(t.type||t.dept)} · due <b>${fmtD(t.due)}</b>${mine?"":` · from ${esc(t.raisedBy||t.am)}`}</div>
   ${t.brief?`<div class="brief" style="white-space:pre-line">${esc(briefPlain(t.brief))}</div>`:mine?"":`<div class="notice warn">No brief yet. Ask ${esc(t.raisedBy||t.am||"your manager")}.</div>`}
@@ -1808,7 +1808,7 @@ function vMine(){
   ${ouNotice()}
   <div class="notice green">Add anything you are working on, for a client or for the team, and move it along as you go. Your Account Manager sees every change straight away.</div>
   ${doing.length?`<div class="mytasks">${doing.map(myCard).join("")}</div>`:`<section class="panel"><div class="empty">Nothing on your list. Add your first task with “Add my task”, or wait for one from your Account Manager.</div></section>`}
-  ${waiting.length?`<section class="panel"><header><h2>Waiting for approval</h2><span class="muted">Your manager will approve or send back</span></header>${taskItems(waiting,"")}</section>`:""}`;
+  ${waiting.length?`<section class="panel"><header><h2>Waiting for approval</h2><span class="muted">Sent for review. Mark it done when it's finished.</span></header>${taskItems(waiting,"")}</section>`:""}`;
 }
 function vPieces(){
   const ps=S.posts.filter(p=>p.designer===S.me).sort((a,b)=>(a.date||"").localeCompare(b.date||""));
@@ -4899,7 +4899,7 @@ function openTask(id,opts={}){
   const sel=(l,k,o,cls="")=>`<div class="field ${cls}"><label for="d-${k}">${l}</label><select id="d-${k}" data-k="${k}">${o.map(x=>`<option ${x===(t[k]||"")?"selected":""}>${esc(x)}</option>`).join("")}</select></div>`;
   const ta=(l,k,cls="full")=>`<div class="field ${cls}"><label for="d-${k}">${l}</label><textarea id="d-${k}" data-k="${k}">${esc(t[k]||"")}</textarea></div>`;
   const ownerOpts=["",...deliveryTeam().map(p=>p.name)];
-  const empStatuses=["Requested","In progress","Internal review","Blocked","On hold"];
+  const empStatuses=["Requested","In progress","Internal review","Blocked","On hold","Done"];
   const isMgr=role()!=="employee"||t.raisedBy===S.me;
   const canApprove=full&&(isMgr||t.owner===S.me);
   const statusOpts=canApprove?STATUSES:empStatuses.includes(t.status)?empStatuses:[t.status,...empStatuses];
@@ -5331,7 +5331,7 @@ document.addEventListener("click",async e=>{
   if(d.act){
     const t=S.tasks.find(x=>x._id===d.id);if(!t)return;
     if(d.act==="move"){
-      const patch={status:d.to};if(d.to==="Done"){patch.doneOn=todayISO();patch.approvedBy=S.me}
+      const patch={status:d.to};if(d.to==="Done"){patch.doneOn=todayISO();if(role()!=="employee"||t.raisedBy===S.me)patch.approvedBy=S.me}
       if(await saveTask(t._id,patch,`moved it to ${d.to}`))toast(`Moved to ${d.to}`)}
     if(d.act==="toClient"){if(await saveTask(t._id,{status:"Client approval",approvedBy:S.me},"approved internally and sent to client"))toast("Sent to client")}
     if(d.act==="done"){if(await saveTask(t._id,{status:"Done",doneOn:todayISO(),approvedBy:S.me},"marked it Done")){toast("Marked done");if(S.drawer)closeDrawer()}}
