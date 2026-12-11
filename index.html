@@ -167,6 +167,7 @@ tbody tr.click:hover td{background:var(--sunk)}
 .brief-card .empty{color:var(--muted);font-style:italic}
 .brief-open{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .rt-wrap{border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;min-height:0}
+.rt-note{font-size:12px;padding:6px 10px;border-top:1px solid var(--line)}
 .rt-bar{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1;border-radius:12px 12px 0 0}
 .rt-bar button{border:1px solid transparent;background:none;color:var(--ink);border-radius:7px;padding:5px 9px;font-size:13.5px;cursor:pointer;min-width:32px}
 .rt-bar button:hover{background:var(--line)}.rt-bar .sep{width:1px;background:var(--line);margin:3px 2px}
@@ -730,7 +731,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-10a";
+const HQ_BUILD="2026-12-11a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -4436,9 +4437,8 @@ function rtEditor(id,html,ph){
     <button type="button" data-rt="bold" title="Bold (Ctrl+B)"><b>B</b></button><button type="button" data-rt="italic" title="Italic (Ctrl+I)"><i>I</i></button><button type="button" data-rt="underline" title="Underline (Ctrl+U)"><u>U</u></button><button type="button" data-rt="strikeThrough" title="Strike through"><s>S</s></button>
     <span class="sep"></span><button type="button" data-rt="h3" title="Heading">H</button><button type="button" data-rt="insertUnorderedList" title="Bullet list">• List</button><button type="button" data-rt="insertOrderedList" title="Numbered list">1. List</button><button type="button" data-rt="quote" title="Quote">❝</button>
     <span class="sep"></span><button type="button" data-rt="link" title="Add or edit a link (Ctrl+K)">🔗 Link</button><button type="button" data-rt="unlink" title="Remove link">Unlink</button>
-    <span class="sep"></span><button type="button" data-rt="image" title="Insert a picture from your computer (or paste / drop one)">🖼 Picture</button><button type="button" data-rt="imagelink" title="Insert a picture from a link (Google Drive or web)">🖼 From link</button>
     <span class="sep"></span><button type="button" data-rt="removeFormat" title="Clear formatting">Clear</button>
-  </div><div class="rt-ed rt" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" data-ph="${esc(ph||"Write the brief…")}">${html||""}</div><input type="file" accept="image/*" hidden data-rtfile="${id}" multiple></div>`;
+  </div><div class="rt-ed rt" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" data-ph="${esc(ph||"Write the brief…")}">${html||""}</div><div class="muted rt-note">Pictures can't go in the brief. Upload them to Drive and add the link with 🔗 Link.</div></div>`;
 }
 const driveImg=u=>{const m=String(u).match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/);return m?`https://drive.google.com/thumbnail?id=${m[1]}&sz=w1600`:u};
 function shrinkImage(file){return new Promise((res,rej)=>{
@@ -4451,10 +4451,9 @@ function shrinkImage(file){return new Promise((res,rej)=>{
 let rtRange=null;
 const rtSave=ed=>{const sel=getSelection();if(sel.rangeCount&&ed.contains(sel.anchorNode))rtRange=sel.getRangeAt(0).cloneRange()};
 const rtRestore=ed=>{ed.focus();if(rtRange&&ed.contains(rtRange.startContainer)){const sel=getSelection();sel.removeAllRanges();sel.addRange(rtRange)}};
-async function rtInsertFiles(ed,files){
-  const imgs=[...files].filter(f=>/^image\//.test(f.type));if(!imgs.length){toast("Only pictures can go in the brief. Share other files as a Drive link.");return}
-  for(const f of imgs){try{const src=await shrinkImage(f);rtRestore(ed);document.execCommand("insertHTML",false,`<img src="${src}" alt="${esc(f.name||"picture")}"><p><br></p>`);rtSave(ed)}catch(e){toast(e.message||"Couldn't add that picture")}}
-  if(ed.innerHTML.length>BRIEF_MAX)toast("The brief is getting very large. Use fewer pictures, or share the rest as a Drive link.");
+function rtInsertFiles(ed){
+  toast("Pictures can't go in the brief. Upload it to Google Drive, then paste the link here.");
+  setTimeout(()=>rtCmd(ed,"link"),60);
 }
 function rtCmd(ed,cmd){
   rtRestore(ed);
@@ -4470,22 +4469,18 @@ function rtCmd(ed,cmd){
     if(a){a.setAttribute("href",url);return}
     if(sel.isCollapsed)document.execCommand("insertHTML",false,`<a href="${esc(url)}">${esc(shortUrl(url))}</a>&nbsp;`);else document.execCommand("createLink",false,url);
   }
-  else if(cmd==="imagelink"){let url=prompt("Paste the picture's link (Google Drive picture set to \"Anyone with the link\", or any image link)","https://");if(!url)return;url=url.trim();if(!/^https:\/\//i.test(url)){toast("The link must start with https://");return}
-    document.execCommand("insertHTML",false,`<img src="${esc(driveImg(url))}" alt="picture"><p><br></p>`)}
-  else if(cmd==="image"){$(`[data-rtfile="${ed.id}"]`)?.click();return}
   else document.execCommand(cmd,false,null);
   rtSave(ed);
 }
-const rtValue=ed=>{const h=cleanRich(ed.innerHTML);return briefEmpty(h)?"":h};
+const rtValue=ed=>{const h=cleanRich(String(ed.innerHTML).replace(/<img\b[^>]*>/gi,""));return briefEmpty(h)?"":h};
 document.addEventListener("mousedown",e=>{if(e.target.closest(".rt-bar button"))e.preventDefault()});
 document.addEventListener("click",e=>{const b=e.target.closest(".rt-bar [data-rt]");if(!b)return;e.preventDefault();e.stopPropagation();const ed=b.closest(".rt-wrap").querySelector(".rt-ed");rtCmd(ed,b.dataset.rt)},true);
-document.addEventListener("change",e=>{const f=e.target.closest?.("[data-rtfile]");if(!f)return;const ed=document.getElementById(f.dataset.rtfile);if(ed&&f.files.length)rtInsertFiles(ed,f.files);f.value=""});
 document.addEventListener("selectionchange",()=>{const ed=document.activeElement?.closest?.(".rt-ed");if(ed)rtSave(ed)});
 document.addEventListener("focusin",e=>{if(e.target.closest?.(".rt-ed"))try{document.execCommand("defaultParagraphSeparator",false,"p")}catch(_){}});
 document.addEventListener("keydown",e=>{const ed=e.target.closest?.(".rt-ed");if(!ed)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();rtCmd(ed,"link")}});
 document.addEventListener("paste",e=>{const ed=e.target.closest?.(".rt-ed");if(!ed)return;e.preventDefault();e.stopImmediatePropagation();const dt=e.clipboardData;
   const files=[...(dt?.files||[])];if(files.length){rtInsertFiles(ed,files);return}
-  const html=dt?.getData("text/html");if(html){document.execCommand("insertHTML",false,cleanRich(html.replace(/<img\b[^>]*src=["']?(?!https:|data:image)[^>]*>/gi,"")));return}
+  const html=dt?.getData("text/html");if(html){const had=/<img\b/i.test(html);document.execCommand("insertHTML",false,cleanRich(html.replace(/<img\b[^>]*>/gi,"")));if(had)toast("Pictures were left out. Add them as a Drive link with 🔗 Link.");return}
   const txt=dt?.getData("text/plain")||"";document.execCommand("insertHTML",false,plainBriefHtml(txt)||"")},true);
 document.addEventListener("drop",e=>{const ed=e.target.closest?.(".rt-ed");if(!ed)return;const fs=e.dataTransfer?.files;if(fs&&fs.length){e.preventDefault();e.stopImmediatePropagation();ed.focus();rtInsertFiles(ed,fs)}},true);
 document.addEventListener("dragover",e=>{if(e.target.closest?.(".rt-ed")){e.preventDefault();e.stopImmediatePropagation()}},true);
