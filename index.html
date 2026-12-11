@@ -750,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-11b";
+const HQ_BUILD="2026-12-11c";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -781,7 +781,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function todayISO(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 const addDays=(iso,n)=>{const d=new Date(iso+"T00:00:00");d.setDate(d.getDate()+n);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
-const fmtD=iso=>{if(!iso)return"—";const d=new Date(String(iso).slice(0,10)+"T00:00:00");return isNaN(d)?String(iso):d.toLocaleDateString("en-IN",{day:"numeric",month:"short"})};
+const fmtD=iso=>{if(!iso)return"—";const d=new Date(String(iso).slice(0,10)+"T00:00:00");return isNaN(d)?String(iso):String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear()};
 const inr=n=>n==null||n===""?"—":"₹"+Math.round(n).toLocaleString("en-IN");
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
 const initials=n=>String(n||"").split(/\s+/).filter(w=>/^[A-Za-z]/.test(w)).slice(0,2).map(w=>w[0]).join("").toUpperCase();
@@ -1611,6 +1611,22 @@ function vSetup(){
 }
 
 /* ===== Manager ===== */
+function byPersonPanel(sc){
+  const today=todayISO(),names=[...new Set(sc.tasks.map(t=>t.owner).filter(Boolean))].filter(n=>n!==S.me&&person(n)).sort();
+  if(!names.length)return"";
+  const rows=names.map(n=>{const ts=sc.tasks.filter(t=>t.owner===n&&!isDummy(t)),op=ts.filter(isOpen);
+    return{n,dept:person(n)?.dept||"",open:op.length,late:op.filter(t=>t.status==="Blocked"||(t.due&&t.due<today&&!["Internal review","Client approval"].includes(t.status))).length,rev:op.filter(t=>t.status==="Internal review").length,done:ts.filter(doneThisWeek).length}});
+  return`<section class="panel"><header><h2>By person</h2><span class="muted">Click a name to see only their tasks</span></header><div class="scroll"><table><thead><tr><th>Person</th><th>Team</th><th class="num">Open</th><th class="num">Overdue / blocked</th><th class="num">In review</th><th class="num">Done this week</th></tr></thead><tbody>${rows.map(r=>`<tr class="click" data-byperson="${esc(r.n)}"><td><b style="font-weight:600">${esc(r.n)}</b></td><td class="muted">${esc(r.dept)}</td><td class="num">${r.open}</td><td class="num" style="${r.late?"color:var(--bad);font-weight:600":""}">${r.late}</td><td class="num">${r.rev}</td><td class="num">${r.done}</td></tr>`).join("")}</tbody></table></div></section>`;
+}
+document.addEventListener("click",e=>{const r=e.target.closest("[data-byperson]");if(!r)return;e.stopPropagation();S.filters={q:"",dept:"",status:"open",owner:r.dataset.byperson,client:""};S.tab="work";render();window.scrollTo(0,0)},true);
+async function deleteTask(id){
+  const t=S.tasks.find(x=>x._id===id);if(!t||!canDeleteTask(t))return;
+  if(!confirm(`Delete ${t.id} "${t.title}"?\n\nIt disappears for everyone. HQ keeps a record in Change history of who deleted it and when.`))return;
+  const{data,error}=await sb.from("tasks").delete().eq("id",t.id).select("id");
+  if(error||!data||!data.length){toast(error?"Couldn't delete: "+error.message:"You can't delete this task. Ask your manager.");return}
+  S.tasks=S.tasks.filter(x=>x._id!==id);closeDrawer();render();toast(`${t.id} deleted. It's recorded in Change history.`);
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-deltask]");if(!b)return;e.stopPropagation();e.preventDefault();deleteTask(b.dataset.deltask)},true);
 function vToday(){
   const sc=managerScope(S.me),open=sc.tasks.filter(isOpen);
   const attention=open.filter(t=>flag(t).chase).sort(byUrgency);
@@ -1623,6 +1639,7 @@ function vToday(){
   ${ouNotice()}
   ${kpiStrip(sc.tasks,sc.clients.length?sc.posts:null)}
   ${isOps(S.me)?idlePanel(S.tasks.filter(t=>isOpen(t)&&flag(t).stale))+idleBrandsPanel(idleBrands(false)):idleBrandsPanel(idleBrands(true))}
+  ${byPersonPanel(sc)}
   ${coverPanel(false)}
   ${fbPanel((S.feedback||[]).filter(f=>{const c=S.clients.find(x=>x.name===f.client);return isOps(S.me)||(c&&isAmOf(c,S.me))}))}
   ${postingTodayPanel(S.posts.filter(p=>{const c=S.clients.find(x=>x.name===p.client);return c&&isAmOf(c,S.me)}),"Your posts today")}
@@ -4624,6 +4641,7 @@ document.addEventListener("keydown",e=>{if(!$("#briefHost"))return;if(e.key==="E
 document.addEventListener("keydown",e=>{const card=e.target.closest?.(".brief-card");if(card&&!$("#briefHost")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();card.click()}});
 const markLong=el=>{requestAnimationFrame(()=>el.classList.toggle("long",el.scrollHeight>el.clientHeight+4))};
 /* ---------- Reassign + change history (task_history is written only by the database) ---------- */
+const canDeleteTask=t=>!!t&&S.canWrite&&!S.isClient&&!isDummy(t)&&(role()==="ceo"||isOps(S.me)||(role()==="manager"&&managerScope(S.me).tasks.includes(t))||t.raisedBy===S.me);
 function canReassign(t){
   if(!S.canWrite||!t||S.isClient||isDummy(t))return false;const me=S.me,r=role();
   return r==="ceo"||r==="manager"||t.raisedBy===me||t.owner===me||t.am===me||(isCoord(me)&&isDesk(t))||(isProdCoord(me)&&(t.dept==="Production"||t.type==="Shoot"));
@@ -4882,7 +4900,7 @@ function openTask(id,opts={}){
   const ta=(l,k,cls="full")=>`<div class="field ${cls}"><label for="d-${k}">${l}</label><textarea id="d-${k}" data-k="${k}">${esc(t[k]||"")}</textarea></div>`;
   const ownerOpts=["",...deliveryTeam().map(p=>p.name)];
   const empStatuses=["Requested","In progress","Internal review","Blocked","On hold"];
-  const isMgr=role()!=="employee";
+  const isMgr=role()!=="employee"||t.raisedBy===S.me;
   const canApprove=full&&(isMgr||t.owner===S.me);
   const statusOpts=canApprove?STATUSES:empStatuses.includes(t.status)?empStatuses:[t.status,...empStatuses];
   const fi=FLOW.indexOf(t.status);
@@ -4916,7 +4934,7 @@ function openTask(id,opts={}){
     <div id="histBox"></div>
     <div class="log">${(t.log||[]).slice().reverse().map(l=>`<div><span class="muted mono">${esc(String(l.at).slice(5,16))}</span><span><b style="font-weight:600">${esc(l.by)}</b> ${esc(l.text)}</span></div>`).join("")||'<span class="muted">No activity yet.</span>'}</div>
   </div>
-  <footer>${canReassign(t)?`<button class="btn" data-reassign="${esc(t._id)}" style="margin-right:auto">⇄ Reassign</button>`:""}${isMgr&&full&&["Internal review","Client approval"].includes(t.status)?`<button class="btn" data-act="changes" data-id="${esc(t._id)}">Ask for changes</button>`:""}${mode?`<button class="btn" data-close="1">Cancel</button><button class="btn primary" data-save="${esc(t._id)}">Save</button>`:`<button class="btn" data-close="1">Close</button>`}</footer></aside>`;
+  <footer>${canDeleteTask(t)?`<button class="btn" data-deltask="${esc(t._id)}" style="color:var(--bad)" title="Delete this task">🗑 Delete</button>`:""}${canReassign(t)?`<button class="btn" data-reassign="${esc(t._id)}" style="margin-right:auto">⇄ Reassign</button>`:canDeleteTask(t)?`<span style="margin-right:auto"></span>`:""}${isMgr&&full&&["Internal review","Client approval"].includes(t.status)?`<button class="btn" data-act="changes" data-id="${esc(t._id)}">Ask for changes</button>`:""}${mode?`<button class="btn" data-close="1">Cancel</button><button class="btn primary" data-save="${esc(t._id)}">Save</button>`:`<button class="btn" data-close="1">Close</button>`}</footer></aside>`;
   const focusEl=opts.focus&&$("#d-"+opts.focus);
   if(opts.block&&$("#d-status")&&[...$("#d-status").options].some(o=>o.value==="Blocked"))$("#d-status").value="Blocked";
   (focusEl||$(".drawer .btn.ghost")).focus();
@@ -4986,7 +5004,7 @@ function openNew(){
     <div class="field"><label for="n-dept">Department</label><select id="n-dept">${DEPTS.map(d=>`<option ${d===(isEmp?homeDept:"Design")?"selected":""}>${d}</option>`).join("")}</select></div>
     <div class="field"><label for="n-type">Type</label><select id="n-type">${TYPES.map(d=>`<option ${isEmp&&homeDept==="Production"&&d==="Shoot"?"selected":""}>${d}</option>`).join("")}</select></div>
     <div class="field"><label for="n-owner">Who does it <span class="muted" id="n-hint"></span></label><select id="n-owner"><option value="">Auto: brand's designer (primary, then backup)</option>${owners.map(o=>`<option value="${esc(o)}" ${isEmp&&o===me?"selected":""}>${esc(o)}${isEmp&&o===me?" (me)":""}</option>`).join("")}</select></div>
-    <div class="field"><label for="n-due" id="n-duelabel">Due date</label><input id="n-due" type="date" value="${addDays(todayISO(),isEmp?1:3)}"></div>
+    <div class="field"><label for="n-due" id="n-duelabel">Due date</label><input id="n-due" type="date" value="${todayISO()}"></div>
     <div class="field"><label for="n-pri">Priority</label><select id="n-pri">${PRIS.map((x,i)=>`<option ${i===1?"selected":""}>${x}</option>`).join("")}</select></div>
     <div class="field full"><label for="n-brief">Brief</label>${rtEditor("n-brief","",isEmp?"What you are doing and why":"Size, copy on creative, references, what good looks like")}</div>
     <div class="field full"><label for="n-ref">Reference / Drive link</label><div id="n-refdrive" class="muted" style="font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"></div><input id="n-ref" placeholder="Upload references in the designer's folder for today, then paste the Drive link here"></div>
