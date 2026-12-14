@@ -750,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-14b";
+const HQ_BUILD="2026-12-14c";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1692,6 +1692,7 @@ function vCalendar(){
   <div class="filters"><label for="f-month" class="muted">Month</label><select id="f-month">${months.map(x=>`<option value="${x}" ${x===S.month?"selected":""}>${monthName(x)}</option>`).join("")}</select>${canAdd?`<button class="btn" data-ciopen="1">Import calendar</button> <button class="btn primary" data-addpost="1">Add post</button>`:""}</div></div>
   ${S.month===todayISO().slice(0,7)?postingTodayPanel(sc.posts):""}
   ${one?moodboardStrip(cf.client,S.month):""}
+  ${one?calFileStrip(cf.client,S.month):""}
   ${one?autoStrip(cf.client):""}
   ${one?`<section class="panel"><header><h2>Posting times · ${esc(cf.client)}</h2>${canPlanPosts(cf.client)?`<button class="btn sm" data-slots="${esc(cf.client)}">Edit posting times</button>`:""}</header><div class="body pt-sums">${slotSummary(cf.client)||`<span class="muted">No usual posting times yet. Set them once and every new post picks the right time.</span>`}</div></section>`:""}
   <div class="filters"><label for="cf-client" class="muted">Brand</label><select id="cf-client" data-cf="client"><option value="">All brands (${brandOpts.length})</option>${brandOpts.map(c=>`<option ${c===cf.client?"selected":""}>${esc(c)}</option>`).join("")}</select>
@@ -2608,6 +2609,44 @@ async function saveMoodboard(btn,remove){
   if(error){toast(errMsg(error,"Couldn't save the moodboard"));return}
   (data||[row]).forEach(x=>applyRow("client_links",x));closeDrawer();toast("Moodboard saved");render();
 }
+/* ===== Calendar file per brand per month: the Canva / Sheet / Excel the AM plans in (stored with the brand's links) ===== */
+const cfKind=m=>"calendar:"+m;
+const calFileOf=(c,m)=>(S.links||[]).find(l=>l.client===c&&l.kind===cfKind(m));
+function calFileStrip(c,m){
+  const cl=S.clients.find(x=>x.name===c);if(!cl)return"";
+  const l=calFileOf(c,m),ed=canEditLinks(cl),prev=!l&&calFileOf(c,addDays(m+"-01",-1).slice(0,7));
+  return`<section class="panel mb-strip"><div class="body mb-row"><span class="mb-ic" aria-hidden="true">📅</span><div class="mb-txt"><b>Calendar file · ${esc(monthName(m))}</b><small>${l?`${esc(linkHost(l.url))}${l.label?` · ${esc(l.label)}`:""}${l.addedBy?` · added by ${esc(first(l.addedBy))}`:""}`:prev?`No calendar file for this month yet. <a href="${esc(prev.url)}" target="_blank" rel="noopener noreferrer">Last month's ↗</a>`:"No Canva / Sheet calendar linked for this month."}</small></div>
+  <span class="mb-acts">${l?`<a class="btn sm primary" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Open calendar ↗</a>`:""}${ed?`<button class="btn sm ${l?"":"primary"}" data-cfedit="${esc(c)}|${m}">${l?"Change link":"Add Canva / Sheet link"}</button>`:""}</span></div></section>`;
+}
+function openCalFile(c,m,pre){
+  const l=calFileOf(c,m);S.drawer={kind:"calfile",client:c,m};
+  $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dcf" style="width:min(480px,100%)">
+  <header><div><div class="eyebrow">Calendar file · ${esc(monthName(m))}</div><h2 id="dcf" style="margin-top:4px">${esc(c)}</h2><div class="muted">The team and designers can open it from the content calendar and every post this month.</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
+  <div class="content"><div class="form">
+    <div class="field full"><label for="cf-url">Canva, Google Sheet or Excel link</label><input id="cf-url" type="url" value="${esc(pre||l?.url||"")}" placeholder="https://www.canva.com/design/… or https://docs.google.com/spreadsheets/…"></div>
+    <div class="field full"><label for="cf-label">Note (optional)</label><input id="cf-label" maxlength="120" value="${esc(l?.label||"")}" placeholder="e.g. Client approved on 28 Nov"></div>
+  </div><div class="muted" style="font-size:12.5px">Keep the file in the brand's Drive or Canva (owned by atbuzzexecutions). Saving the link doesn't add posts. To add the posts, use Import calendar or Add post.</div></div>
+  <footer>${l?`<button class="btn" data-cfdel="1" style="margin-right:auto;color:var(--bad)">Remove</button>`:""}<button class="btn" data-close="1">Cancel</button><button class="btn primary" data-cfsave="1">Save</button></footer></aside>`;
+  $("#cf-url").focus();
+}
+async function saveCalFileLink(c,m,url,label){
+  const cur=calFileOf(c,m);
+  const row={id:cur?._id||("cal_"+slug(c)+"_"+m),client:c,kind:cfKind(m),label:label??cur?.label??null,url,shared_drive:true};
+  const {data,error}=await sb.from("client_links").upsert(row).select();
+  if(!error)(data||[row]).forEach(x=>applyRow("client_links",x));
+  return error;
+}
+async function saveCalFile(btn,remove){
+  const {client:c,m}=S.drawer||{};if(!c)return;const cur=calFileOf(c,m);
+  if(blockedWrite())return;
+  if(remove){if(!cur)return closeDrawer();btn.disabled=true;const {error}=await sb.from("client_links").delete().eq("id",cur._id);btn.disabled=false;if(error){toast(errMsg(error,"Couldn't remove"));return}applyRow("client_links",{id:cur._id},true);closeDrawer();toast("Calendar link removed");render();return}
+  const url=$("#cf-url").value.trim(),label=$("#cf-label").value.trim()||null;
+  if(!/^https?:\/\/[^\s]+\.[^\s]+/i.test(url)){toast("Paste the full link, starting with https://");$("#cf-url").focus();return}
+  if(hasMedia(url)){openLinkBox($("#cf-url"),"Paste a link to the calendar instead.");return}
+  btn.disabled=true;const error=await saveCalFileLink(c,m,url,label);btn.disabled=false;
+  if(error){toast(errMsg(error,"Couldn't save the link"));return}
+  closeDrawer();toast("Calendar link saved");render();
+}
 /* ===== Vault: passwords and locked links (CEO, Operations, and people they grant) =====
    Everything secret is encrypted here in the browser with the vault key (PBKDF2 → AES-GCM).
    The database only ever sees scrambled text. The key itself is never saved anywhere. */
@@ -3160,12 +3199,13 @@ function ciRender(){
   <div class="content"><div class="form">
     <div class="field"><label for="ci-client">Brand</label><select id="ci-client">${brands.map(b=>`<option ${b===c.client?"selected":""}>${esc(b)}</option>`).join("")}</select></div>
     <div class="field"><label for="ci-month">Month (for dates written without month or year)</label><select id="ci-month">${mOpts.map(x=>`<option value="${x}" ${x===c.month?"selected":""}>${esc(monthName(x))}</option>`).join("")}</select></div>
-    <div class="field full"><label for="ci-url">Calendar link: Google Sheet, or Excel / CSV file on Google Drive</label>
+    <div class="field full"><label for="ci-url">Calendar link: Google Sheet, Excel / CSV on Google Drive, or Canva</label>
       <div style="display:flex;gap:8px"><input id="ci-url" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(c.src&&/^https?:/.test(c.src)?c.src:"")}" style="flex:1"><button class="btn primary" id="ci-fetch" ${c.busy?"disabled":""}>${c.busy?"Reading…":"Read link"}</button></div>
       <p class="muted" style="font-size:12px;margin:6px 0 0">The file must be shared as "Anyone with the link · Viewer". HQ only reads it; nothing is changed in the sheet.</p></div>
     <div class="field full"><label for="ci-paste">Or paste the rows (from Excel, Google Sheets or a Canva table)</label>
       <textarea id="ci-paste" style="min-height:70px" placeholder="Select the calendar table including the heading row, copy it (Ctrl/Cmd + C) and paste here (Ctrl/Cmd + V)"></textarea>
-      <p class="muted" style="font-size:12px;margin:6px 0 0">Canva: open the calendar, click the table, select all cells, copy and paste here. Canva pages made of separate text boxes or pictures can't be read; type those in with Add post.</p></div>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">Canva: paste the Canva link above to save it as the month's calendar. To bring the posts in, open the Canva table, select all cells, copy and paste here.</p></div>
+    ${c.canva?`<div class="field full"><div class="notice green" style="line-height:1.5">This is a Canva link. HQ can't read the posts inside a Canva design, but you can <b>save it as ${esc(c.client)}'s calendar for ${esc(monthName(c.month))}</b> so everyone can open it from the content calendar. To also get the posts into HQ, copy the Canva table and paste it below.<div style="margin-top:8px"><button class="btn sm primary" data-cisavecanva="1">${calFileOf(c.client,c.month)?"Replace":"Save"} the Canva link for ${esc(monthName(c.month))}</button></div></div></div>`:""}
     ${c.err?`<div class="field full"><div class="chip bad" style="white-space:normal;line-height:1.4;padding:8px 10px">${esc(c.err)}</div></div>`:""}
   </div>
   ${c.sheets?`<section class="panel" style="margin-top:14px"><header><h2>Match the columns</h2><span class="muted">${esc(c.src&&/^https?:/.test(c.src)?"From the link":"From pasted rows")} · ${rows.length} rows</span></header><div class="body"><div class="form">
@@ -3205,12 +3245,19 @@ function ciLoad(sheets,src){
 }
 async function ciFetch(url){
   const c=S.ci;url=String(url||"").trim();if(!url){toast("Paste the calendar link first");return}
-  if(/canva\.(com|link|site)/i.test(url)){c.err="Canva designs can't be read automatically. Open the Canva calendar, select the table, copy it and paste it in the box below.";ciRender();return}
-  c.busy=true;c.err="";ciRender();
+  if(/canva\.(com|link|site)/i.test(url)){c.canva=url;c.err="";ciRender();return}
+  c.busy=true;c.err="";c.canva="";ciRender();
   const {data,error}=await sb.functions.invoke("calendar-fetch",{body:{url}});c.busy=false;
   let msg=data?.error;if(!msg&&error){try{msg=(await error.context?.json?.())?.error}catch{}}
   if(msg||error||!data?.sheets){c.err=msg||"Couldn't read that link. Try again, or copy the rows and paste them below.";ciRender();return}
   ciLoad(data.sheets,url);
+}
+async function ciSaveLink(){
+  const c=S.ci;if(!c?.canva||blockedWrite())return;const cl=S.clients.find(x=>x.name===c.client);
+  if(!cl||!canEditLinks(cl)){toast("Only the brand's Account Manager or Operations can save its calendar link");return}
+  const error=await saveCalFileLink(c.client,c.month,c.canva,null);
+  if(error){toast(errMsg(error,"Couldn't save the link"));return}
+  toast(`Saved as ${c.client}'s calendar for ${monthName(c.month)}`);c.canva="";ciRender();
 }
 async function ciImport(){
   if(blockedWrite())return;const c=S.ci;if(!canPlanPosts(c.client)){toast("You can import calendars for your own brands");return}
@@ -3223,6 +3270,7 @@ async function ciImport(){
   c.busy=false;
   if(err&&!added){ciRender();toast(errMsg(err,"Couldn't add the posts"));return}
   const first=rows.map(r=>r.date).sort()[0];
+  if(added&&/^https?:/.test(c.src||"")&&first&&!calFileOf(c.client,first.slice(0,7))&&canEditLinks(cl))await saveCalFileLink(c.client,first.slice(0,7),c.src,null);
   S.calF=S.calF||{client:"",am:"",platform:"",status:"",view:"cal"};S.calF.client=c.client;if(first)S.month=first.slice(0,7);
   S.ci=null;closeDrawer();S.tab="calendar";persist();render();
   toast(err?`Added ${added} posts, then stopped: ${errMsg(err,"error")}`:`Added ${added} post${added===1?"":"s"} to ${c.client}'s calendar`);
@@ -5162,6 +5210,7 @@ function openPost(id){
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dp">
   <header><div><div class="muted" style="font-size:12px">${esc(p.platform)} · ${esc(p.format)} · goes live ${fmtD(p.date)}${p.postTime?` at ${t12(p.postTime)}`:""}</div><h2 id="dp" style="margin-top:4px">${esc(p.caption||"Post")}</h2><div class="muted">${esc(p.client)} · AM ${esc(p.am)}</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
   <div class="content"><div class="form">
+    ${(()=>{const cf=calFileOf(p.client,String(p.date||"").slice(0,7));return cf?`<div class="field full mb-inpost"><label>Calendar file for ${esc(monthName(String(p.date).slice(0,7)))}</label><a href="${esc(cf.url)}" target="_blank" rel="noopener noreferrer">📅 Open calendar (${esc(linkHost(cf.url))}) ↗</a></div>`:""})()}
     ${(()=>{const mb=moodboardOf(p.client,String(p.date||"").slice(0,7));return mb?`<div class="field full mb-inpost"><label>Moodboard for ${esc(monthName(String(p.date).slice(0,7)))}</label><a href="${esc(mb.url)}" target="_blank" rel="noopener noreferrer">🎨 Open moodboard (${esc(linkHost(mb.url))}) ↗</a>${mb.label?`<span class="muted" style="font-size:12px">${esc(mb.label)}</span>`:""}</div>`:""})()}
     ${dum?DUMMY_NOTE:""}${!dum&&canPlanPosts(p.client)?`<div class="field"><label for="dp-time">Posting time</label><input id="dp-time" type="time" step="300" value="${esc(p.postTime||"")}"></div><div class="field"><label for="dp-date">Goes live on</label><input id="dp-date" type="date" value="${esc(String(p.date||"").slice(0,10))}"></div>${(()=>{const sl=slotsFor(p.client,p.platform);return sl?.times?.length?`<div class="field full pt-sugg"><span class="muted">${esc(p.client)} usually posts on ${esc(p.platform)} at</span> ${sl.times.map(t=>`<button class="pt-pick ${p.postTime===t?"on":""}" data-ptpickp="${t}">${t12(t)}</button>`).join("")}</div>`:`<div class="field full pt-sugg"><span class="muted">No usual ${esc(p.platform||"")} times for ${esc(p.client)} yet.</span> <button class="btn sm ghost" data-slots="${esc(p.client)}">Set posting times</button></div>`})()}`:p.postTime?ro("Posting time",t12(p.postTime)):""}
     ${can?`<div class="field"><label for="dp-status">Stage</label><select id="dp-status">${POST_STATUSES.map(s=>`<option ${s===p.status?"selected":""}>${s}</option>`).join("")}</select></div>`:ro("Stage",p.status)}
@@ -5356,6 +5405,10 @@ document.addEventListener("click",async e=>{
   if(d.aspick){const[pg,ig,pn,iu]=d.aspick.split("|");if(ig){$("#as-Instagram").value=ig}$("#as-Facebook").value=pg;S.drawer.names={Facebook:pn,Instagram:iu?"@"+iu:null};toast("Filled in. Press Save.");return}
   if(d.assave){autoSave(b);return}
   if(d.autorun){b.disabled=true;b.textContent="Checking…";const {data,error}=await sb.functions.invoke("check-posts",{body:{action:"run"}});b.disabled=false;b.textContent="Check now";if(error||data?.error){toast(data?.error||"The check couldn't run. Is the Meta token set?");return}toast(`Checked: ${data.found} post${data.found===1?"":"s"} found live${data.errors?.length?` · ${data.errors.length} account error${data.errors.length>1?"s":""}`:""}`);await Promise.all([loadTable("posts"),loadSocials(true)]);render();return}
+  if(d.cfedit){const[c,m]=d.cfedit.split("|");openCalFile(c,m);return}
+  if(d.cfsave){saveCalFile(b,false);return}
+  if(d.cfdel){saveCalFile(b,true);return}
+  if(d.cisavecanva){ciSaveLink();return}
   if(d.mbedit){const[c,m]=d.mbedit.split("|");openMoodboard(c,m);return}
   if(d.mbsave){saveMoodboard(b,false);return}
   if(d.mbdel){saveMoodboard(b,true);return}
