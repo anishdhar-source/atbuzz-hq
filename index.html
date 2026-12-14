@@ -751,7 +751,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-14l";
+const HQ_BUILD="2026-12-14m";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -848,6 +848,7 @@ const DUMMY_NOTE=`<div class="notice warn"><b>DUMMY · example only.</b> This is
 function canEditTask(t){
   if(!S.canWrite||isDummy(t))return false;
   const r=role();
+  if(isShootTask(t))return r==="ceo"||isOpsMgr(S.me)||shootAm(t)?"full":isProduction(S.me)?"desk":false;
   if(r==="ceo")return"full";
   if(r==="manager"&&managerScope(S.me).tasks.includes(t))return"full";
   if(t.raisedBy===S.me)return"full";
@@ -861,6 +862,41 @@ const isProduction=n=>person(n)?.dept==="Production";
 // position-based: whoever holds the position "Production Coordinator" runs all shoots
 const isProdCoord=n=>/^\s*production coordinator\s*$/i.test(person(n)?.position||"");
 const isShootTask=t=>t.dept==="Production"||t.type==="Shoot";
+// Shoots: raised by the Account Manager, delivered by Production. Only Production, the Operations Manager and the CEO change a shoot once raised.
+const shootOwner=()=>(S.team.filter(p=>p.dept==="Production"&&p.active!==false&&p.role!=="client").sort((a,b)=>a.name.localeCompare(b.name))[0])?.name||"";
+const canEditShoot=t=>!!S.me&&(role()==="ceo"||isOpsMgr(S.me)||isProduction(S.me)||(!!t&&shootAm(t)));
+// the AM who raised it, or the brand's AM / secondary POC
+const shootAm=t=>!!S.me&&(t.raisedBy===S.me||t.am===S.me||isAmOf(S.clients.find(c=>c.name===t.client)||{},S.me));
+const SHOOT_KINDS=["SMM","Campaign","Event","Product","Other"];
+const SHOOT_LEAD=7;
+function shootBadge(t){const s=t.shoot||{};const b=[];
+  if(s.shotOn)b.push(`<span class="tag" style="background:var(--ok-bg,#e6f4ea)">Shot ${fmtD(s.shotOn)}</span>`);
+  else if(s.ackBy)b.push(`<span class="tag">Confirmed by ${esc(first(s.ackBy))}</span>`);
+  else if(isOpen(t))b.push(`<span class="tag" style="color:var(--warn,#b26a00)">Not confirmed yet</span>`);
+  if(s.shortNotice)b.push(`<span class="tag" style="color:var(--bad)" title="Raised with less than ${SHOOT_LEAD} days' notice${s.approvedBy?", approved by "+esc(s.approvedBy):""}">Short notice</span>`);
+  return b.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${b.join("")}</div>`:"";}
+function shootPanel(t){
+  const s=t.shoot||{},m=s.models||{},st=s.styling||{},mou=s.mou||{};
+  const row=(l,v)=>v?`<div class="field"><label>${l}</label><div class="ro">${esc(v)}</div></div>`:"";
+  const rowF=(l,v)=>v?`<div class="field full"><label>${l}</label><div class="ro" style="white-space:pre-wrap">${esc(v)}</div></div>`:"";
+  const link=(l,u)=>u?`<div class="field full"><label>${l}</label>${linkOut(u,"Open ↗")}</div>`:"";
+  const edit=canEditShoot(t)&&!isDummy(t);
+  const info=t.shoot?`<div class="form">${row("Shoot type",s.kind)}${row("Location",s.location)}${row("Call time",s.callTime?t12(s.callTime):"")}${rowF("Deliverables",s.deliverables)}${rowF("Concept / brief",s.concept)}${rowF("Key idea / theme",s.theme)}
+    ${m.needed?row("Models",[m.count?m.count+" model"+(m.count>1?"s":""):"",m.gender,m.look].filter(Boolean).join(" · ")||"Yes"):row("Models","Not needed")}
+    ${row("Outfit",st.outfit)}${row("Footwear",st.footwear)}${row("Accessories",st.accessories)}${row("Grooming",st.grooming)}
+    ${rowF("Props",s.props)}${rowF("Set-up / background",s.setup)}${rowF("Special requirements",s.special)}
+    ${link("Approved moodboard",s.moodboard)}
+    ${row("Models in MOU",mou.models)}${row("Props in MOU",mou.props)}${s.budgetOk?row("Model budget","Client confirmed"):""}
+    ${s.shortNotice?row("Short notice approved by",s.approvedBy||"—"):""}</div>`:`<p class="muted" style="margin:0;font-size:13px">This shoot was added before the shoot request form. See the brief above.</p>`;
+  const status=`<div class="notice ${s.shotOn||t.status==="Done"?"green":s.ackBy?"":"warn"}" style="margin-top:10px">${t.status==="Done"?`Delivered${t.doneOn?" "+fmtD(t.doneOn):""}${t.raw?` · ${linkOut(t.raw,"Raw files ↗")}`:""}`:s.shotOn?`Shot on ${fmtD(s.shotOn)}. Waiting for the raw files.`:s.ackBy?`Confirmed by ${esc(s.ackBy)} for ${fmtD(t.due)}.`:`Production hasn't confirmed this shoot yet.`}</div>`;
+  const acts=edit&&t.status!=="Done"?`<div class="form" style="margin-top:8px">
+    ${s.ackBy?"":`<div class="field full" style="flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" data-shootack="${esc(t._id)}">✓ Confirm shoot for ${fmtD(t.due)}</button><span class="muted" style="font-size:12.5px">Change the shoot date above first if needed, and Save.</span></div>`}
+    <div class="field"><label for="sd-shot">Shot on</label><input id="sd-shot" type="date" value="${esc(s.shotOn||t.due||todayISO())}"></div>
+    <div class="field" style="justify-content:flex-end"><button class="btn" data-shootshot="${esc(t._id)}">${s.shotOn?"Update shot date":"Mark shot"}</button></div>
+    <div class="field full"><label for="sd-raw">Raw files (Drive link, Pictures and Videos folder)</label><input id="sd-raw" type="url" value="${esc(t.raw||"")}" placeholder="https://drive.google.com/…"></div>
+    <div class="field full" style="flex-direction:row;justify-content:flex-end"><button class="btn primary" data-shootdeliver="${esc(t._id)}">Deliver: raw files handed over</button></div></div>`:"";
+  return`<div class="section-title">Shoot request</div>${info}${status}${acts}`;
+}
 
 /* ---------- data ---------- */
 // Former team members (active = false) are kept for history but left out of every list and dropdown.
@@ -1130,13 +1166,13 @@ function tabsForBase(){
   const r=role(),me=S.me;
   if(r==="hr")return[["attendance","Active hours"],["perf","People performance"],["kra","KRA & KPI"],["handover","Hand-over"],["how","How work moves"]];
   if(r==="finance")return[["delivery","Delivery check"],["bills","Bills"],["portal","Client portal"],["clients","Client output"],["kra","My KRA & KPI"],["how","How work moves"]];
-  if(r==="ceo")return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["bills","Bills"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["kra","KRA & KPI"],["setup","Clients & teams"],["portal","Client portal"],["how","How work moves"],["access","Team & access"]];
-  if(r==="manager"&&isFO(me))return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["setup","Clients & teams"],["portal","Client portal"],["access","Team & access"],["how","How work moves"],["kra","KRA & KPI"]];
+  if(r==="ceo")return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["shoots","Shoot plan"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["bills","Bills"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["kra","KRA & KPI"],["setup","Clients & teams"],["portal","Client portal"],["how","How work moves"],["access","Team & access"]];
+  if(r==="manager"&&isFO(me))return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["shoots","Shoot plan"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["setup","Clients & teams"],["portal","Client portal"],["access","Team & access"],["how","How work moves"],["kra","KRA & KPI"]];
   if(r==="manager"){
     const t=[["today","My team today"],["approvals","Approvals"],["work","Team work"]];
     if(isOps(me)||managerScope(me).clients.length)t.push(["calendar","Content calendar"]);
     if(reportClients().length)t.push(["clients","Client reports"]);
-    t.push(["team","Team load"]);if(isOps(me)&&!isFO(me)&&!isTech(me))t.push(["delivery","Delivery check"]);if(isOps(me)&&canSeeBills())t.push(["bills","Bills"]);if(isOps(me))t.push(["pipeline","New wins"]);if(canForms())t.push(["forms","Onboarding"]);if(canLinksTab())t.push(["links","Brand links"]);if(isOps(me))t.push(["desk","Design desk"],["setup","Clients & teams"],["access","Team & access"]);if(isOps(me)||S.clients.some(c=>isAmOf(c,me)))t.push(["portal","Client portal"]);if(isOps(me)||reportsTree(me).size>1)t.push(["attendance","Active hours"]);t.push(["kra",reportsTree(me).size>1?"KRA & KPI":"My KRA & KPI"]);t.push(["how","How work moves"]);return t;
+    t.push(["team","Team load"]);if(isOps(me)&&!isFO(me)&&!isTech(me))t.push(["delivery","Delivery check"]);if(isOps(me)&&canSeeBills())t.push(["bills","Bills"]);if(isOps(me))t.push(["pipeline","New wins"]);if(isOpsMgr(me))t.push(["shoots","Shoot plan"]);if(canForms())t.push(["forms","Onboarding"]);if(canLinksTab())t.push(["links","Brand links"]);if(isOps(me))t.push(["desk","Design desk"],["setup","Clients & teams"],["access","Team & access"]);if(isOps(me)||S.clients.some(c=>isAmOf(c,me)))t.push(["portal","Client portal"]);if(isOps(me)||reportsTree(me).size>1)t.push(["attendance","Active hours"]);t.push(["kra",reportsTree(me).size>1?"KRA & KPI":"My KRA & KPI"]);t.push(["how","How work moves"]);return t;
   }
   const prod=isProduction(me);
   const t=prod?[["shoots","Shoot plan"],["mine","My shoots"]]:[["mine","My tasks"]];
@@ -2040,7 +2076,7 @@ function vShoots(){
   <div class="filters"><label for="s-month" class="muted">Month</label><select id="s-month">${months.map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select>${addBtn("Plan a shoot")}</div></div>
   <div class="legend"><span><i style="background:var(--idle)"></i>Planned</span><span><i style="background:var(--pink)"></i>In progress</span><span><i style="background:var(--bad)"></i>Blocked</span><span><i style="background:var(--ok)"></i>Done</span></div>
   <div class="calendar">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="dh">${d}</div>`).join("")}${days.map(d=>{const k=iso(d),ts=shoots.filter(t=>t.due===k);return`<div class="d ${d.getMonth()!==mo-1?"out":""} ${k===today?"today":""}"><span class="dn">${d.getDate()}</span>${ts.map(t=>`<button class="pp ${cls(t)}" data-task="${esc(t._id)}" title="${esc(t.client+" · "+t.title)}">${esc(t.client)}: ${esc(t.title)}</button>`).join("")}</div>`}).join("")}</div>
-  <section class="panel"><header><h2>Upcoming shoots</h2><span class="muted">Open a shoot to see the brief, update the status or add remarks</span></header>${upcoming.length?`<div class="scroll"><table><thead><tr><th>Shoot date</th><th>Client</th><th>Shoot</th><th>Brief</th><th>Who</th><th>Status</th><th>Flag</th></tr></thead><tbody>${upcoming.map(t=>`<tr class="click" data-task="${esc(t._id)}"><td class="num">${fmtD(t.due)}</td><td>${esc(t.client)}</td><td style="min-width:180px"><b style="font-weight:600">${esc(t.title)}</b>${t.remarks?`<div class="muted" style="font-size:12px">${esc(t.remarks)}</div>`:""}</td><td class="muted" style="min-width:200px">${esc(t.brief||"")}</td><td>${esc(t.owner||"—")}</td><td>${statusChip(t.status)}</td><td>${flagChip(t)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No shoots planned yet. Press Plan a shoot to add one.</div>`}</section>`;
+  <section class="panel"><header><h2>Upcoming shoots</h2><span class="muted">Account Managers raise shoots. Open one to confirm the date, mark it shot and hand over the raw files.</span></header>${upcoming.length?`<div class="scroll"><table><thead><tr><th>Shoot date</th><th>Client</th><th>Shoot</th><th>Brief</th><th>Who</th><th>Status</th><th>Flag</th></tr></thead><tbody>${upcoming.map(t=>`<tr class="click" data-task="${esc(t._id)}"><td class="num">${fmtD(t.due)}</td><td>${esc(t.client)}</td><td style="min-width:180px"><b style="font-weight:600">${esc(t.title)}</b>${t.remarks?`<div class="muted" style="font-size:12px">${esc(t.remarks)}</div>`:""}</td><td class="muted" style="min-width:200px">${esc(t.shoot?[t.shoot.kind,t.shoot.location,t.shoot.deliverables].filter(Boolean).join(" · "):String(t.brief||"").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").trim().slice(0,200))}</td><td>${esc(t.owner||"—")}<div class="muted" style="font-size:12px">by ${esc(t.raisedBy||"—")}</div></td><td>${statusChip(t.status)}${shootBadge(t)}</td><td>${flagChip(t)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No shoots planned yet. Press Plan a shoot to add one.</div>`}</section>`;
 }
 
 /* ===== Design desk (coordinator allocates design work, daily and for the month) ===== */
@@ -2922,9 +2958,9 @@ function mouProgress(scope,posts,tasks,inM){
   const sum=f=>keys.reduce((a,k)=>a+Math.min(out[k][f],out[k].target),0),target=keys.reduce((a,k)=>a+out[k].target,0),live=sum("live"),made=sum("made");
   return{rows:out,keys,target,live,made,extra:MOU_TYPES.filter(k=>!keys.includes(k)&&out[k].live).map(k=>[k,out[k].live]),pct:target?Math.round(live/target*100):null};
 }
-const MOU_DEPT={"Static":"Design","Carousel":"Design","Story":"Design","Banner / ad creative":"Design","Reel":"Video Editing","Motion":"Video Editing","LinkedIn post":"Account Manager","Shoot":"Account Manager","Blog / article":"SEO","Ads report":"Performance Marketing","Influencer":"Influencer Marketing","Website update":"Website"};
+const MOU_DEPT={"Static":"Design","Carousel":"Design","Story":"Design","Banner / ad creative":"Design","Reel":"Video Editing","Motion":"Video Editing","LinkedIn post":"Account Manager","Shoot":"Production","Blog / article":"SEO","Ads report":"Performance Marketing","Influencer":"Influencer Marketing","Website update":"Website"};
 const MOU_DEPTS=[...new Set(Object.values(MOU_DEPT))];
-// Design / Video Editing make content; the Account Manager delivers (posts) it, plus LinkedIn posts and shoots
+// Design / Video Editing make content; the Account Manager delivers (posts) it, plus LinkedIn posts. Production delivers shoots
 const mouInDept=(k,d)=>!d||MOU_DEPT[k]===d||(d==="Account Manager"&&SCOPE_TYPES.includes(k));
 const mouDeptScope=(sc,d)=>d?Object.fromEntries(Object.entries(sc||{}).filter(([k])=>mouInDept(k,d))):sc;
 const mouChipCls=(l,t,pace)=>l>=t?"ok":l>=t*pace?"info":"warn";
@@ -2952,10 +2988,10 @@ function vMou(){
   const cell=(x,k)=>{const o=x.pr.rows[k];if(!o.target)return o.live?`<td class="num muted" title="Extra, not in MOU">+${o.live}</td>`:`<td class="num muted">—</td>`;
     return`<td class="num"><span class="chip ${mouChipCls(o.live,o.target,x.pace)}" title="${o.planned} in the calendar / tasks this cycle">${o.live} / ${o.target}</span>${SCOPE_TYPES.includes(k)?`<div class="muted" style="font-size:11px" title="Made by ${esc(MOU_DEPT[k])} (task Done) this cycle">made ${o.made}</div>`:""}</td>`};
   const bar=x=>`<div style="display:flex;align-items:center;gap:8px;min-width:150px"><div style="flex:1;height:8px;border-radius:6px;background:var(--line,#e5e7eb);position:relative;overflow:hidden"><span style="position:absolute;inset:0 auto 0 0;width:${Math.min(100,x.pr.pct)}%;background:${x.pr.live>=x.pr.target?"var(--ok)":x.pr.live>=x.pr.target*x.pace*0.9?"var(--accent,#0e7a43)":"var(--warn,#b45309)"}"></span><span title="Where it should be by today" style="position:absolute;top:-2px;bottom:-2px;left:${Math.round(x.pace*100)}%;width:2px;background:var(--ink,#14251c);opacity:.5"></span></div><b style="font-weight:600">${x.pr.pct}%</b></div>`;
-  return`<div class="head"><div><div class="eyebrow">Clients</div><h1>MOU delivery</h1><p>What each brand's MOU promises every month, against what has gone live (published with a link) in the current billing cycle. Design and Video Editing make the content ("made" = task Done); the Account Manager delivers it, and it counts as live once the post is marked Published with its link in the content calendar. LinkedIn posts and shoots are also the Account Manager's (task type LinkedIn post or Shoot, marked Done). Website management is the Website team's (any Website task marked Done).</p></div>
+  return`<div class="head"><div><div class="eyebrow">Clients</div><h1>MOU delivery</h1><p>What each brand's MOU promises every month, against what has gone live (published with a link) in the current billing cycle. Design and Video Editing make the content ("made" = task Done); the Account Manager delivers it, and it counts as live once the post is marked Published with its link in the content calendar. LinkedIn posts are also the Account Manager's (task type LinkedIn post, marked Done). Shoots are raised by the Account Manager and delivered by Production (task type Shoot, marked Done when the raw files are handed over). Website management is the Website team's (any Website task marked Done).</p></div>
   <div class="filters"><label for="mou-month" class="muted">Cycle</label><select id="mou-month">${months.map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select></div></div>
   <div class="kpis"><div class="kpi"><b>${set.length}</b><span>Brands with MOU deliverables</span></div><div class="kpi ok"><b>${set.filter(x=>x.pr.live>=x.pr.target).length}</b><span>Fully delivered</span></div><div class="kpi ${behind?"warn":""}"><b>${behind}</b><span>Behind pace</span></div><div class="kpi ${unset.length?"info":""}"><b>${unset.length}</b><span>Deliverables not set</span></div></div>
-  ${deptSum.length?`<section class="panel"><header><h2>By department</h2><span class="muted">Design makes static, carousel, story, banner · Video Editing makes reel, motion · the Account Manager delivers (posts) all of it, plus LinkedIn posts and shoots · SEO: blogs / articles · Performance Marketing: ads reports · Influencer Marketing: influencers · Website team: website management · Direct projects: brands a department runs itself, delivered by its project lead</span></header><div class="kpis" style="border-radius:10px">${deptSum.map(x=>`<div class="kpi ${x.b?"warn":x.l>=x.t?"ok":""}"><b>${x.l} / ${x.t}</b><span>${esc(x.d)} · ${x.verb}${x.b?` · ${x.b} brand${x.b===1?"":"s"} behind`:""}</span></div>`).join("")}</div></section>`:""}
+  ${deptSum.length?`<section class="panel"><header><h2>By department</h2><span class="muted">Design makes static, carousel, story, banner · Video Editing makes reel, motion · the Account Manager delivers (posts) all of it, plus LinkedIn posts · Production: shoots · SEO: blogs / articles · Performance Marketing: ads reports · Influencer Marketing: influencers · Website team: website management · Direct projects: brands a department runs itself, delivered by its project lead</span></header><div class="kpis" style="border-radius:10px">${deptSum.map(x=>`<div class="kpi ${x.b?"warn":x.l>=x.t?"ok":""}"><b>${x.l} / ${x.t}</b><span>${esc(x.d)} · ${x.verb}${x.b?` · ${x.b} brand${x.b===1?"":"s"} behind`:""}</span></div>`).join("")}</div></section>`:""}
   <div class="filters"><input id="mou-q" type="search" placeholder="Search brand" value="${esc(f.q)}" aria-label="Search brand">${amOpts.length>1?`<select data-mouf="am" aria-label="Account Manager"><option value="">All Account Managers</option>${brands.some(isDirect)?`<option value="__direct" ${f.am==="__direct"?"selected":""}>Direct projects only</option>`:""}${amOpts.map(a=>`<option ${a===f.am?"selected":""}>${esc(a)}</option>`).join("")}</select>`:""}<select data-mouf="dept" aria-label="Department"><option value="">All departments</option>${MOU_DEPTS.map(d=>`<option ${d===f.dept?"selected":""}>${d}</option>`).join("")}</select></div>
   <section class="panel"><header><h2>Live vs MOU · ${esc(monthName(m))}</h2><span class="muted">live (posted by the AM) / promised per month · "made" = finished by Design / Video · the line on each bar is where it should be by today</span></header>
   ${set.length?`<div class="scroll"><table><thead><tr><th>Brand</th><th>AM</th><th>Cycle</th>${types.map(k=>`<th class="num" title="${esc(MOU_DEPT[k])}">${esc(k.replace(" / ad creative",""))}<div class="muted" style="font-size:10px;font-weight:400">${esc(MOU_DEPT[k]==="Account Manager"?"AM":MOU_DEPT[k]==="Video Editing"?"Video":MOU_DEPT[k]==="Performance Marketing"?"Ads":MOU_DEPT[k]==="Influencer Marketing"?"Influencer":MOU_DEPT[k]==="Video Editing"?"Video":MOU_DEPT[k])}</div></th>`).join("")}<th>Delivered</th><th></th></tr></thead><tbody>
@@ -4998,9 +5034,10 @@ document.addEventListener("keydown",e=>{if(!$("#briefHost"))return;if(e.key==="E
 document.addEventListener("keydown",e=>{const card=e.target.closest?.(".brief-card");if(card&&!$("#briefHost")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();card.click()}});
 const markLong=el=>{requestAnimationFrame(()=>el.classList.toggle("long",el.scrollHeight>el.clientHeight+4))};
 /* ---------- Reassign + change history (task_history is written only by the database) ---------- */
-const canDeleteTask=t=>!!t&&S.canWrite&&!S.isClient&&!isDummy(t)&&(role()==="ceo"||isOps(S.me)||(role()==="manager"&&managerScope(S.me).tasks.includes(t))||t.raisedBy===S.me);
+const canDeleteTask=t=>!!t&&S.canWrite&&!S.isClient&&!isDummy(t)&&(isShootTask(t)?(role()==="ceo"||isOpsMgr(S.me)||shootAm(t)):role()==="ceo"||isOps(S.me)||(role()==="manager"&&managerScope(S.me).tasks.includes(t))||t.raisedBy===S.me);
 function canReassign(t){
   if(!S.canWrite||!t||S.isClient||isDummy(t))return false;const me=S.me,r=role();
+  if(isShootTask(t))return canEditShoot(t);
   return r==="ceo"||r==="manager"||t.raisedBy===me||t.owner===me||t.am===me||(isCoord(me)&&isDesk(t))||(isProdCoord(me)&&(t.dept==="Production"||t.type==="Shoot"));
 }
 const histStamp=at=>{const d=new Date(at);return isNaN(d)?String(at||""):`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
@@ -5267,15 +5304,16 @@ function openTask(id,opts={}){
   <div class="content">
     <div class="flow">${FLOW.map((s,i)=>`<span class="${s===t.status?"on":i<fi?"past":""}">${s}</span>`).join("")}${["Blocked","On hold"].includes(t.status)?`<span class="stop">${t.status}</span>`:""}</div>
     ${isDummy(t)?DUMMY_NOTE:!mode?`<div class="notice">You can see this task. Its owner and the managers on this client update it.</div>`:""}
-    ${deskM&&isShootTask(t)&&isProdCoord(S.me)?`<div class="notice green">Production Coordinator: you can change who shoots, the shoot date, priority and status.</div>`:""}
-    ${deskM&&!(isShootTask(t)&&isProdCoord(S.me))?`<div class="notice green">Design desk: you can change the designer, due date and priority. The Account Manager approves the work.</div>`:""}
+    ${deskM&&isShootTask(t)?`<div class="notice green">Production: you can set the shoot date, who shoots, priority and status. Production, the Operations Manager and the brand's Account Manager can change a shoot.</div>`:""}
+    ${isShootTask(t)&&!mode&&!isDummy(t)?`<div class="notice">Shoots are run by Production. Only Production, the Operations Manager and the brand's Account Manager can change it.</div>`:""}
+    ${deskM&&!isShootTask(t)?`<div class="notice green">Design desk: you can change the designer, due date and priority. The Account Manager approves the work.</div>`:""}
     ${t.qcBy?`<div class="notice green">Quality checked by ${esc(t.qcBy)}</div>`:""}
     ${opts.block?`<div class="notice warn">Set Status to Blocked and write what is stopping you in Remarks, then Save. Your manager sees it straight away.</div>`:""}
     <div class="form">
       ${full?inp("Task / deliverable","title","text","full"):""}
       ${mode?sel("Status","status",statusOpts):ro("Status",t.status)}
       ${full||deskM?sel("Owner","owner",ownerOpts):ro("Owner",t.owner||"—")}
-      ${full||deskM?inp("Due date","due","date"):ro("Due date",fmtD(t.due))}
+      ${full||deskM?inp(isShootTask(t)?"Shoot date":"Due date","due","date"):ro(isShootTask(t)?"Shoot date":"Due date",fmtD(t.due))}
       ${full||deskM?sel("Priority","priority",PRIS):ro("Priority",t.priority)}
       ${briefCard(t)}
       ${isDesk(t)&&t.owner&&designerFolder(t.owner,t.raised)?`<div class="field full" style="flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap"><span class="muted" style="font-size:12.5px">References for this task:</span>${refFolderBtn(t.owner,t.raised,"Upload references here, then paste the Drive link below")}</div>`:""}
@@ -5285,6 +5323,7 @@ function openTask(id,opts={}){
       ${mode?ta("Remarks","remarks"):ro("Remarks",t.remarks,"full")}
       ${isMgr&&full?ta("Feedback for the owner (asking for changes adds a revision round)","feedback"):t.feedback?ro("Latest feedback",t.feedback,"full"):""}
     </div>
+    ${isShootTask(t)?shootPanel(t):""}
     ${brief.length?`<div class="section-title">Creative brief</div><div class="form">${brief.map(([l,k])=>ro(l,k==="postDate"?fmtD(t[k]):t[k])).join("")}</div>`:""}
     <div class="section-title">Details</div>
     <div class="form">${ro("Added by",t.raisedBy)}${ro("Added on",fmtD(t.raised))}${ro("Type",t.type)}${ro("Revision round",t.revision??0)}${t.doneOn?ro("Done on",fmtD(t.doneOn)):""}${t.approvedBy?ro("Approved by",t.approvedBy):""}</div>
@@ -5366,13 +5405,55 @@ function openNew(){
     <div class="field"><label for="n-due" id="n-duelabel">Due date</label><input id="n-due" type="date" value="${todayISO()}"></div>
     <div class="field"><label for="n-pri">Priority</label><select id="n-pri">${PRIS.map((x,i)=>`<option ${i===1?"selected":""}>${x}</option>`).join("")}</select></div>
     <div class="field full"><label for="n-brief">Brief</label>${rtEditor("n-brief","",isEmp?"What you are doing and why":"Size, copy on creative, references, what good looks like")}</div>
+    <div class="field full" id="n-shoot" hidden><div class="notice">Shoot request: goes straight to Production (${esc(shootOwner()||"the shoot team")}) and the Operations Manager. Raise it at least ${SHOOT_LEAD} days before the shoot. Production, the Operations Manager and the brand's Account Manager can change it later.</div>
+      <div class="form" style="margin-top:10px">
+      <div class="field"><label for="s-kind">Shoot type *</label><select id="s-kind"><option value="">Pick one</option>${SHOOT_KINDS.map(x=>`<option>${x}</option>`).join("")}</select></div>
+      <div class="field"><label for="s-time">Call time</label><input id="s-time" type="time" step="900"></div>
+      <div class="field full"><label for="s-loc">Location *</label><input id="s-loc" maxlength="200" placeholder="Full address or studio name"></div>
+      <div class="field full"><label for="s-deliv">Deliverables *</label><input id="s-deliv" maxlength="300" placeholder="e.g. 4 reels, 20 edited photos, 6 stories"></div>
+      <div class="field full"><label for="s-concept">Concept / brief overview *</label><textarea id="s-concept" maxlength="2000" placeholder="What we are shooting and why"></textarea></div>
+      <div class="field full"><label for="s-theme">Key idea / theme</label><input id="s-theme" maxlength="300"></div>
+      <div class="field full"><label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="s-models"> Models needed (the Influencer / Community team sources them)</label></div>
+      <div class="field" data-mrow hidden><label for="s-mcount">How many models</label><input id="s-mcount" type="number" min="1" max="50" value="1"></div>
+      <div class="field" data-mrow hidden><label for="s-mgender">Gender</label><select id="s-mgender"><option>Female</option><option>Male</option><option>Both</option><option>Any</option></select></div>
+      <div class="field full" data-mrow hidden><label for="s-mlook">Look / age / type</label><input id="s-mlook" maxlength="300" placeholder="e.g. 22–28, Indian ethnic look, fair hands for jewellery"></div>
+      <div class="field"><label for="s-outfit">Outfit</label><input id="s-outfit" maxlength="300"></div>
+      <div class="field"><label for="s-foot">Footwear</label><input id="s-foot" maxlength="200"></div>
+      <div class="field"><label for="s-acc">Accessories</label><input id="s-acc" maxlength="200"></div>
+      <div class="field"><label for="s-groom">Grooming / hair & make-up</label><input id="s-groom" maxlength="200"></div>
+      <div class="field full"><label for="s-props">Props</label><input id="s-props" maxlength="300"></div>
+      <div class="field full"><label for="s-setup">Set-up / background</label><input id="s-setup" maxlength="300"></div>
+      <div class="field full"><label for="s-special">Special requirements</label><input id="s-special" maxlength="300"></div>
+      <div class="field full"><label for="s-mood">Approved moodboard (Drive link) *</label><input id="s-mood" type="url" placeholder="https://drive.google.com/… approved by the client"></div>
+      <div class="field"><label for="s-moum">Models in the MOU? *</label><select id="s-moum"><option value="">Pick one</option><option>Included</option><option>Not included: client pays</option><option>Not needed</option></select></div>
+      <div class="field"><label for="s-moup">Props in the MOU? *</label><select id="s-moup"><option value="">Pick one</option><option>Included</option><option>Not included: client pays</option><option>Not needed</option></select></div>
+      <div class="field full" id="s-budrow" hidden><label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="s-budget"> The client has confirmed the budget for what is not in the MOU</label></div>
+      <div class="field full" id="s-shortrow" hidden><div class="notice warn">Less than ${SHOOT_LEAD} days' notice. Short-notice shoots need approval from the Operations Manager.</div><label for="s-appr" style="margin-top:6px">Approved by *</label><input id="s-appr" maxlength="80" placeholder="Who approved the short notice"></div>
+      </div></div>
     <div class="field full"><label>Brand folders</label><div id="n-bfold" class="muted" style="font-size:12.5px"></div></div>
     <div class="field full"><label for="n-ref">Reference / Drive link</label><div id="n-refdrive" class="muted" style="font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"></div><input id="n-ref" placeholder="Filled with the brand's folder: put the files there, or paste a more exact Drive link"></div>
   </div>${isEmp?`<div class="notice green">Keep “Who does it” as you for your own work. Pick someone else to hand work to another team, for example SEO asking Website for new pages.</div>`:""}</div>
   <footer><button class="btn" data-close="1">Cancel</button><button class="btn primary" data-create="1">${isEmp?"Add task":"Create task"}</button></footer></aside>`;
   if(!isEmp)suggestOwner();
+  shootMode();
   refDriveHint();
   $("#n-title").focus();
+}
+function shootMode(){
+  const ty=$("#n-type"),dp=$("#n-dept"),box=$("#n-shoot");if(!ty||!dp||!box)return;
+  const on=ty.value==="Shoot"||dp.value==="Production";
+  box.hidden=!on;
+  const ow=$("#n-owner"),dl=$("#n-duelabel"),h=$("#n-hint");
+  if(on){ty.value="Shoot";dp.value="Production";const so=shootOwner();if(ow){if(so&&![...ow.options].some(o=>o.value===so))ow.insertAdjacentHTML("beforeend",`<option value="${esc(so)}">${esc(so)}</option>`);ow.value=so;ow.disabled=true}if(dl)dl.textContent="Shoot date *";if(h)h.textContent="· Production";
+    const du=$("#n-due");if(du){du.min=todayISO();if(du.value<=todayISO())du.value=addDays(todayISO(),SHOOT_LEAD)}}
+  else if(ow&&ow.disabled){ow.disabled=false;if(dl)dl.textContent="Due date";suggestOwner()}
+  shootChecks();
+}
+function shootChecks(){
+  if($("#n-shoot")?.hidden!==false)return;
+  const m=$("#s-models")?.checked;document.querySelectorAll("[data-mrow]").forEach(x=>x.hidden=!m);
+  const pays=[$("#s-moum")?.value,$("#s-moup")?.value].some(v=>/client pays/.test(v||""));const br=$("#s-budrow");if(br)br.hidden=!pays;
+  const d=$("#n-due")?.value,sr=$("#s-shortrow");if(sr)sr.hidden=!(d&&d<addDays(todayISO(),SHOOT_LEAD));
 }
 function refDriveHint(){
   {const cn=$("#n-client")?.value,dp=$("#n-dept")?.value,f=deptFolder(cn,dp),bx=$("#n-bfold"),ref=$("#n-ref");
@@ -5720,6 +5801,15 @@ document.addEventListener("click",async e=>{
     if(await saveTask(t._id,patch,"updated "+changed.join(", "))){toast("Saved");closeDrawer()}else b.disabled=false;
     return;
   }
+  if(d.shootack||d.shootshot||d.shootdeliver){
+    const t=S.tasks.find(x=>x._id===(d.shootack||d.shootshot||d.shootdeliver));if(!t||!canEditShoot(t))return;
+    const sh={...(t.shoot||{})};let patch,txt;
+    if(d.shootack){sh.ackBy=S.me;sh.ackAt=stamp();patch={shoot:sh};if(["Requested","On hold"].includes(t.status))patch.status="In progress";txt=`confirmed the shoot for ${fmtD(t.due)}`}
+    else if(d.shootshot){const v=$("#sd-shot")?.value;if(!v){toast("Pick the date it was shot");return}if(v>todayISO()){toast("Shot on can't be in the future");return}sh.shotOn=v;if(!sh.ackBy){sh.ackBy=S.me;sh.ackAt=stamp()}patch={shoot:sh};if(t.status==="Requested")patch.status="In progress";txt=`marked it shot on ${fmtD(v)}`}
+    else{const u=($("#sd-raw")?.value||"").trim();if(!/^https:\/\/\S+$/i.test(u)){toast("Paste the Drive link to the raw files (https://…)");$("#sd-raw")?.focus();return}
+      if(!sh.shotOn)sh.shotOn=t.due&&t.due<=todayISO()?t.due:todayISO();if(!sh.ackBy){sh.ackBy=S.me;sh.ackAt=stamp()}sh.deliveredAt=stamp();patch={shoot:sh,raw:u,output:u,status:"Done"};if(!t.doneOn)patch.doneOn=todayISO();txt="delivered the raw files"}
+    b.disabled=true;if(await saveTask(t._id,patch,txt)){toast(d.shootdeliver?"Delivered · the Account Manager can see the raw files":"Saved");openTask(t._id)}else b.disabled=false;return;
+  }
   if(d.shareappr){openShareApproval(d.shareappr);return}
   if(d.backpost){openPost(d.backpost);return}
   if(d.sharecopy){const ta=$("#share-"+d.sharecopy);if(!ta)return;try{await navigator.clipboard.writeText(ta.value)}catch(e){ta.select();document.execCommand("copy")}toast("Message copied. Paste it in the WhatsApp group.");return}
@@ -5741,8 +5831,30 @@ document.addEventListener("click",async e=>{
   if(d.create){
     const title=$("#n-title").value.trim();if(!title){$("#n-title").focus();toast("Give the task a name");return}
     if([...document.querySelectorAll(".drawer input,.drawer textarea")].some(x=>hasMedia(x.value))){openLinkBox(null,"Pictures and videos can't be saved in HQ.");return}
-    const client=$("#n-client").value,dept=$("#n-dept").value,owner=$("#n-owner").value;
+    const client=$("#n-client").value,dept=$("#n-dept").value;let owner=$("#n-owner").value;
     if(DESK_DEPTS.includes(dept)&&!$("#n-due").value){toast("Pick the delivery date");$("#n-due").focus();return}
+    let shoot=null;
+    if($("#n-shoot")&&!$("#n-shoot").hidden){
+      const v=id=>($("#"+id)?.value||"").trim(),need=(id,msg)=>{if(!v(id)){toast(msg);$("#"+id)?.focus();return true}return false};
+      const sd=$("#n-due").value;
+      if(!sd){toast("Pick the shoot date");$("#n-due").focus();return}
+      if(sd<todayISO()){toast("The shoot date can't be in the past");$("#n-due").focus();return}
+      if(client===INTERNAL&&!confirm("This shoot is for At Buzz itself, not a client. Continue?"))return;
+      if(need("s-kind","Pick the shoot type")||need("s-loc","Add the location")||need("s-deliv","Add the deliverables")||need("s-concept","Add the concept / brief"))return;
+      if(!/^https:\/\/\S+$/i.test(v("s-mood"))){toast("Paste the approved moodboard link (https://…)");$("#s-mood").focus();return}
+      if(need("s-moum","Say if models are in the MOU")||need("s-moup","Say if props are in the MOU"))return;
+      const pays=/client pays/.test(v("s-moum")+v("s-moup"));
+      if(pays&&!$("#s-budget").checked){toast("Confirm the client has agreed the budget first");$("#s-budget").focus();return}
+      const short=sd<addDays(todayISO(),SHOOT_LEAD);
+      if(short&&need("s-appr","Short notice: add who approved it"))return;
+      const mN=$("#s-models").checked;
+      shoot={kind:v("s-kind"),location:v("s-loc"),callTime:v("s-time")||null,deliverables:v("s-deliv"),concept:v("s-concept"),theme:v("s-theme")||null,
+        models:{needed:mN,count:mN?(+v("s-mcount")||1):0,gender:mN?v("s-mgender"):null,look:mN?v("s-mlook")||null:null},
+        styling:{outfit:v("s-outfit")||null,footwear:v("s-foot")||null,accessories:v("s-acc")||null,grooming:v("s-groom")||null},
+        props:v("s-props")||null,setup:v("s-setup")||null,special:v("s-special")||null,moodboard:v("s-mood"),
+        mou:{models:v("s-moum"),props:v("s-moup")},budgetOk:pays?true:null,shortNotice:short,approvedBy:short?v("s-appr"):null,requestedBy:S.me,requestedAt:stamp()};
+      owner=shootOwner()||owner;
+    }
     const id=nextId(client,dept);
     const c=S.clients.find(x=>x.name===client);
     const body={id,raised:todayISO(),client,am:amOf(c),dept,type:$("#n-type").value,title,brief:rtValue($("#n-brief")),ref:$("#n-ref").value.trim(),raisedBy:S.me,owner,due:$("#n-due").value,priority:$("#n-pri").value,status:"Requested",revision:0,
@@ -5750,8 +5862,16 @@ document.addEventListener("click",async e=>{
     if(blockedWrite())return;
     b.disabled=true;
     if(owner&&DESK_DEPTS.includes(dept)&&owner!==S.me)body.log[0].text=`assigned it to ${owner}`;
+    if(shoot){body.dept="Production";body.type="Shoot";body.owner=owner;body.shoot=shoot;if(!body.ref)body.ref=shoot.moodboard;body.log[0].text=`raised a shoot request for ${fmtD(body.due)}${shoot.shortNotice?" (short notice, approved by "+shoot.approvedBy+")":""}`}
     const {error,row}=await insertTask(body);
     if(error){b.disabled=false;toast(errMsg(error,"Couldn't add the task."));return}
+    if(shoot&&shoot.models.needed){
+      const m=shoot.models,mdue=[addDays(body.due,-3),todayISO()].sort().pop();
+      const mb={id:nextId(client,"Influencer Marketing"),raised:todayISO(),client,am:amOf(c),dept:"Influencer Marketing",type:"Creator campaign",title:`Models for the ${client} shoot on ${fmtD(body.due)}`,
+        brief:`<p><b>Shoot:</b> ${esc(title)} (${esc(row?.id||body.id)}) on ${esc(fmtD(body.due))} at ${esc(shoot.location)}</p><p><b>Models:</b> ${m.count} · ${esc(m.gender||"")}${m.look?" · "+esc(m.look):""}</p><p><b>In the MOU:</b> ${esc(shoot.mou.models)}</p><p>Share 2–3 options with the Account Manager for client approval, then confirm availability with Production.</p>`,
+        ref:shoot.moodboard,raisedBy:S.me,owner:c?.inf||"",due:mdue,priority:body.priority,status:"Requested",revision:0,log:[{at:stamp(),by:S.me,text:"raised with the shoot request"}]};
+      const r2=await insertTask(mb);if(r2.error)toast(errMsg(r2.error,"Shoot raised, but the models task couldn't be added. Add it for Influencer Marketing."));
+    }
     const got=row?.owner||owner;
     toast(`${row?.id||body.id} added${got&&got!==S.me?" for "+got+(!owner&&DESK_DEPTS.includes(dept)?" (auto-assigned, due "+fmtD(row?.due||body.due)+")":""):!got&&DESK_DEPTS.includes(dept)&&deskLead()?" to the Design desk":""}`);closeDrawer();render();
   }
@@ -5801,7 +5921,9 @@ document.addEventListener("change",async e=>{
     sb.from("client_fees").upsert({client:c,monthly_fee:n}).select().then(({data,error})=>{if(error){toast(errMsg(error,"Couldn't save the fee"));return}S.fees=[...(S.fees||[]).filter(x=>x.client!==c),...(data||[{client:c,monthly_fee:n}])];toast(`${c}: ₹${n.toLocaleString("en-IN")} a month saved`);renderView()});return}
   if(el.id==="hx-from"){S.hoFrom=el.value;renderView();return}
   if(el.id==="v-client"){S.vaultF={...(S.vaultF||{}),client:el.value};renderView();return}
-  if(el.id==="n-client"||el.id==="n-dept"){if(role()!=="employee")suggestOwner();refDriveHint();return}
+  if(el.id==="n-type"){shootMode();refDriveHint();return}
+  if(["s-models","s-moum","s-moup","n-due"].includes(el.id)){shootChecks();return}
+  if(el.id==="n-client"||el.id==="n-dept"){if(el.id==="n-dept"&&$("#n-type")?.value==="Shoot"&&el.value!=="Production")$("#n-type").value="Static";if(role()!=="employee")suggestOwner();shootMode();refDriveHint();return}
   if(el.id==="n-owner"){refDriveHint();return}
   if(el.dataset.pf){await updateClient(el.dataset.cname,{[el.dataset.pf]:el.checked});return}
   if(el.dataset.ofield){const f=el.dataset.ofield,v=el.type==="checkbox"?el.checked:f==="grace_min"?+el.value:el.value.trim();await saveOfficeField(el.dataset.oname,f,v);return}
