@@ -750,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-14c";
+const HQ_BUILD="2026-12-14d";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -2615,8 +2615,8 @@ const calFileOf=(c,m)=>(S.links||[]).find(l=>l.client===c&&l.kind===cfKind(m));
 function calFileStrip(c,m){
   const cl=S.clients.find(x=>x.name===c);if(!cl)return"";
   const l=calFileOf(c,m),ed=canEditLinks(cl),prev=!l&&calFileOf(c,addDays(m+"-01",-1).slice(0,7));
-  return`<section class="panel mb-strip"><div class="body mb-row"><span class="mb-ic" aria-hidden="true">📅</span><div class="mb-txt"><b>Calendar file · ${esc(monthName(m))}</b><small>${l?`${esc(linkHost(l.url))}${l.label?` · ${esc(l.label)}`:""}${l.addedBy?` · added by ${esc(first(l.addedBy))}`:""}`:prev?`No calendar file for this month yet. <a href="${esc(prev.url)}" target="_blank" rel="noopener noreferrer">Last month's ↗</a>`:"No Canva / Sheet calendar linked for this month."}</small></div>
-  <span class="mb-acts">${l?`<a class="btn sm primary" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Open calendar ↗</a>`:""}${ed?`<button class="btn sm ${l?"":"primary"}" data-cfedit="${esc(c)}|${m}">${l?"Change link":"Add Canva / Sheet link"}</button>`:""}</span></div></section>`;
+  return`<section class="panel mb-strip"><div class="body mb-row"><span class="mb-ic" aria-hidden="true">📅</span><div class="mb-txt"><b>Calendar file · ${esc(monthName(m))}</b><small>${l?`${esc(linkHost(l.url))}${l.label?` · ${esc(l.label)}`:""}${l.addedBy?` · added by ${esc(first(l.addedBy))}`:""}`:prev?`No calendar file for this month yet. <a href="${esc(prev.url)}" target="_blank" rel="noopener noreferrer">Last month's ↗</a>`:"Optional: link the Canva / Sheet calendar for this month if there is one."}</small></div>
+  <span class="mb-acts">${l?`<a class="btn sm primary" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Open calendar ↗</a>`:""}${ed?`<button class="btn sm" data-cfedit="${esc(c)}|${m}">${l?"Change link":"Add Canva / Sheet link"}</button>`:""}</span></div></section>`;
 }
 function openCalFile(c,m,pre){
   const l=calFileOf(c,m);S.drawer={kind:"calfile",client:c,m};
