@@ -750,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-14d";
+const HQ_BUILD="2026-12-14e";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1596,11 +1596,25 @@ function vSetup(){
   const cols=[["am","Account Manager"],["backup_am","Backup AM"],["designer","Designer"],["designer2","Backup designer"],["pm","Performance Mktg"],["seo","SEO"],["web","Website"],["inf","Influencer"],["prod","Production"]];
   const camelK=k=>k.replace(/_([a-z])/g,(m,c)=>c.toUpperCase());
   const sel=(c,k)=>{const cur=c[camelK(k)]||"";const all=ppl.includes(cur)?ppl:[cur,...ppl];return`<select data-cfield="${k}" data-cname="${esc(c.name)}" aria-label="${k} for ${esc(c.name)}" ${can?"":"disabled"}>${all.map(o=>`<option value="${esc(o)}" ${o===cur?"selected":""}>${esc(o||"—")}</option>`).join("")}</select>`};
-  const st=c=>`<select data-cfield="status" data-cname="${esc(c.name)}" aria-label="Status for ${esc(c.name)}" ${can?"":"disabled"}>${["Active","On hold","Offboarding"].map(o=>`<option ${o===(c.status||"Active")?"selected":""}>${o}</option>`).join("")}</select>`;
-  const list=S.clients.slice().sort((a,b)=>(a.office||"").localeCompare(b.office||"")||a.name.localeCompare(b.name));
+  const st=c=>`<select data-cfield="status" data-cname="${esc(c.name)}" aria-label="Status for ${esc(c.name)}" ${can?"":"disabled"}>${["Active","On hold","Offboarding","Inactive"].map(o=>`<option ${o===(c.status||"Active")?"selected":""}>${o}</option>`).join("")}</select>`;
+  // filters: brand search, office, status, person (any role, incl. More people), and a missing role
+  const f=S.setupF||(S.setupF={q:"",office:"",status:"",person:"",gap:""});
+  const onTeam=(c,n)=>cols.some(([k])=>c[camelK(k)]===n)||(S.clientTeam||[]).some(t=>t.client===c.name&&t.person===n);
+  const all=S.clients.slice().sort((a,b)=>(a.office||"").localeCompare(b.office||"")||a.name.localeCompare(b.name));
+  const list=all.filter(c=>(!f.q||c.name.toLowerCase().includes(f.q.toLowerCase()))&&(!f.office||(c.office||"")===f.office)&&(!f.status||(c.status||"Active")===f.status)&&(!f.person||onTeam(c,f.person))&&(!f.gap||!c[camelK(f.gap)]));
+  const offices=[...new Set(all.map(c=>c.office).filter(Boolean))].sort(),stats=["Active","On hold","Offboarding","Inactive"].filter(x=>all.some(c=>(c.status||"Active")===x));
+  const peopleF=[...new Set(all.flatMap(c=>[...cols.map(([k])=>c[camelK(k)]),...(S.clientTeam||[]).filter(t=>t.client===c.name).map(t=>t.person)]).filter(Boolean))].sort();
+  const cnt=fn=>all.filter(fn).length;
+  const filt=`<div class="filters"><input id="st-q" type="search" placeholder="Search brand" value="${esc(f.q)}" aria-label="Search brand" style="min-width:180px">
+    <select data-stf="office" aria-label="Office"><option value="">All offices</option>${offices.map(o=>`<option ${o===f.office?"selected":""}>${esc(o)}</option>`).join("")}</select>
+    <select data-stf="status" aria-label="Status"><option value="">All statuses</option>${stats.map(o=>`<option value="${o}" ${o===f.status?"selected":""}>${o} (${cnt(c=>(c.status||"Active")===o)})</option>`).join("")}</select>
+    <select data-stf="person" aria-label="Person"><option value="">Anyone</option>${peopleF.map(o=>`<option ${o===f.person?"selected":""}>${esc(o)}</option>`).join("")}</select>
+    <select data-stf="gap" aria-label="Missing"><option value="">Missing: any</option>${cols.map(([k,l])=>`<option value="${k}" ${k===f.gap?"selected":""}>No ${l.toLowerCase()} (${cnt(c=>!c[camelK(k)])})</option>`).join("")}</select>
+    ${f.q||f.office||f.status||f.person||f.gap?`<button class="btn sm ghost" data-stclear="1">Clear filters</button>`:""}</div>`;
   return`<div class="head"><div><div class="eyebrow">${role()==="ceo"?"CEO · Admin":"Operations"}</div><h1>Clients &amp; teams</h1><p>Who handles each client. Pick the main person per role in the table; use <b>More people</b> when a brand has two AMs, extra designers and so on (they get the same access). This decides who gets new tasks automatically, who sees each client, and who fills in which part of the monthly report. Changes save as soon as you pick a name.</p></div></div>
   <div class="notice green">Monthly reports: the Account Manager and backup AM fill followers, engagement and notes. The Performance Marketing person fills ad numbers. The SEO person fills SEO numbers. You can edit any report yourself in <b>Client output</b>.</div>
-  <section class="panel access"><header><h2>Clients</h2><span class="muted">${list.length} clients</span></header><div class="scroll"><table><thead><tr><th>Client</th><th>Office</th><th>Status</th><th>Billing cycle (MOU)</th>${cols.map(([,l])=>`<th>${l}</th>`).join("")}<th>More people</th></tr></thead><tbody>
+  ${filt}
+  <section class="panel access"><header><h2>Clients</h2><span class="muted">${list.length===all.length?`${all.length} clients`:`${list.length} of ${all.length} clients`}</span></header>${list.length?"":`<div class="empty">No brand matches these filters.</div>`}<div class="scroll"${list.length?"":" hidden"}><table><thead><tr><th>Client</th><th>Office</th><th>Status</th><th>Billing cycle (MOU)</th>${cols.map(([,l])=>`<th>${l}</th>`).join("")}<th>More people</th></tr></thead><tbody>
   ${list.map(c=>`<tr><td><b style="font-weight:600">${esc(c.name)}</b></td><td>${esc(c.office||"")}</td><td>${st(c)}</td><td><select data-cfield="cycle_day" data-cname="${esc(c.name)}" aria-label="Billing cycle for ${esc(c.name)}" ${can?"":"disabled"}>${[...new Set([...CYCLE_DAYS,+c.cycleDay||1])].sort((a,b)=>a-b).map(d=>`<option value="${d}" ${d===(+c.cycleDay||1)?"selected":""}>${cycleText(d)}</option>`).join("")}</select></td>${cols.map(([k])=>`<td>${sel(c,k)}</td>`).join("")}<td style="min-width:170px">${(S.clientTeam||[]).filter(t=>t.client===c.name).map(t=>`<span class="tag" style="margin:0 4px 4px 0;display:inline-block">${esc(first(t.person))} · ${esc(t.role==="am"?"co-AM":(TEAM_ROLES.find(r=>r[0]===t.role)||[])[1]||t.role)}</span>`).join("")}${can?`<button class="btn sm" data-team="${esc(c.name)}">${(S.clientTeam||[]).some(t=>t.client===c.name)?"Edit":"+ Add"}</button>`:""}</td></tr>`).join("")}
   </tbody></table></div></section>
   ${can?`<section class="panel"><header><h2>Add a client</h2></header><div class="body"><form id="addClient" class="form" novalidate>
@@ -1620,6 +1634,9 @@ function byPersonPanel(sc){
     return{n,dept:person(n)?.dept||"",open:op.length,late:op.filter(t=>t.status==="Blocked"||(t.due&&t.due<today&&!["Internal review","Client approval"].includes(t.status))).length,rev:op.filter(t=>t.status==="Internal review").length,done:ts.filter(doneThisWeek).length}});
   return`<section class="panel"><header><h2>By person</h2><span class="muted">Click a name to see only their tasks</span></header><div class="scroll"><table><thead><tr><th>Person</th><th>Team</th><th class="num">Open</th><th class="num">Overdue / blocked</th><th class="num">In review</th><th class="num">Done this week</th></tr></thead><tbody>${rows.map(r=>`<tr class="click" data-byperson="${esc(r.n)}"><td><b style="font-weight:600">${esc(r.n)}</b></td><td class="muted">${esc(r.dept)}</td><td class="num">${r.open}</td><td class="num" style="${r.late?"color:var(--bad);font-weight:600":""}">${r.late}</td><td class="num">${r.rev}</td><td class="num">${r.done}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
+document.addEventListener("change",e=>{const t=e.target;if(!t.dataset?.stf)return;S.setupF={...(S.setupF||{}),[t.dataset.stf]:t.value};renderView()});
+document.addEventListener("input",e=>{if(e.target.id!=="st-q")return;S.setupF={...(S.setupF||{}),q:e.target.value};const pos=e.target.selectionStart;renderView();const n=$("#st-q");if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}});
+document.addEventListener("click",e=>{if(!e.target.closest?.("[data-stclear]"))return;e.stopPropagation();S.setupF={q:"",office:"",status:"",person:"",gap:""};renderView()},true);
 document.addEventListener("click",e=>{const r=e.target.closest("[data-byperson]");if(!r)return;e.stopPropagation();S.filters={q:"",dept:"",status:"open",owner:r.dataset.byperson,client:""};S.tab="work";render();window.scrollTo(0,0)},true);
 async function deleteTask(id){
   const t=S.tasks.find(x=>x._id===id);if(!t||!canDeleteTask(t))return;
