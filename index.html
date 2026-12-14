@@ -750,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-14h";
+const HQ_BUILD="2026-12-14i";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -761,7 +761,7 @@ const postLink=id=>`${APP_HOME}?post=${encodeURIComponent(id)}`;
 const STATUSES=["Requested","In progress","Internal review","Client approval","Done","Blocked","On hold"];
 const FLOW=["Requested","In progress","Internal review","Client approval","Done"];
 const DEPTS=["Social Media","Design","Video Editing","Production","Performance Marketing","SEO","Website","Influencer Marketing"];
-const TYPES=["Static","Carousel","Reel","Story","Motion","Banner / ad creative","Calendar","Caption / copy","Shoot","Campaign set-up","Optimisation","Report","Keyword / on-page","Technical fix","Blog / page","Website build","Website change","Bug fix","Creator campaign","Internal / admin","Other"];
+const TYPES=["Static","Carousel","Reel","Story","Motion","Banner / ad creative","Calendar","Caption / copy","LinkedIn post","Shoot","Campaign set-up","Optimisation","Report","Keyword / on-page","Technical fix","Blog / page","Website build","Website change","Bug fix","Creator campaign","Internal / admin","Other"];
 const PRIS=["P1 - today","P2 - this week","P3 - planned"];
 const POST_STATUSES=["Planned","In design","Internal review","Client approval","Scheduled","Published"];
 const DEPT_FIELD={"Design":"designer","Video Editing":"designer","Social Media":"am","Production":"prod","Performance Marketing":"pm","SEO":"seo","Website":"web","Influencer Marketing":"inf"};
@@ -2044,6 +2044,9 @@ const DEFAULT_CAP=25;
 const leadDays=()=>{const v=+((S.appSettings||[]).find(x=>x._id==="lead_days")?.value);return[3,5,7,10].includes(v)?v:3};
 const minDesignDue=()=>addDays(todayISO(),leadDays());
 const SCOPE_TYPES=["Static","Carousel","Reel","Story","Motion","Banner / ad creative"];
+// MOU items made outside Design / Video Editing (not counted as calendar content volume)
+const SERVICE_TYPES=["LinkedIn post","Shoot","Blog / article","Ads report","Influencer"];
+const MOU_TYPES=[...SCOPE_TYPES,...SERVICE_TYPES];
 const isDesk=t=>DESK_DEPTS.includes(t.dept);
 const isCoord=n=>person(n)?.desk==="Design";
 const deskLead=()=>(S.team.filter(p=>p.desk==="Design"&&p.active!==false).sort((a,b)=>(a.role==="ops"?0:1)-(b.role==="ops"?0:1))[0])?.name||"";
@@ -2237,7 +2240,7 @@ function openScope(name){
   const s=c.scope||{};
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dsc" style="width:min(460px,100%)">
   <header><div><div class="eyebrow">Monthly scope</div><h2 id="dsc" style="margin-top:4px">${esc(name)}</h2><div class="muted">What the client gets each month. The Design desk plans against it.</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
-  <div class="content"><div class="form">${SCOPE_TYPES.map(k=>`<div class="field"><label for="sc-${slug(k)}">${esc(k)}</label><input id="sc-${slug(k)}" data-sk="${esc(k)}" type="number" min="0" max="500" value="${+s[k]||""}" placeholder="0"></div>`).join("")}</div></div>
+  <div class="content"><div class="form">${MOU_TYPES.map(k=>`<div class="field"><label for="sc-${slug(k)}">${esc(k)} <span class="muted" style="font-weight:400">· ${esc(MOU_DEPT[k])}</span></label><input id="sc-${slug(k)}" data-sk="${esc(k)}" type="number" min="0" max="500" value="${+s[k]||""}" placeholder="0"></div>`).join("")}</div></div>
   <footer><button class="btn" data-close="1">Cancel</button><button class="btn primary" data-savescope="${esc(name)}">Save</button></footer></aside>`;
 }
 
@@ -2885,15 +2888,31 @@ async function saveMou(btn,del){
 /* ===== MOU delivery: monthly MOU deliverables vs what has gone live, per brand and billing cycle =====
    Counts only (no fees, no MOU file). Seen by the CEO, Operations, Finance, the brand's AM and the brand's team; the brand sees its own in the portal. */
 const MOU_FMT=f=>{const s=String(f||"").toLowerCase();return s==="video"?"Reel":s==="text post"?"":SCOPE_TYPES.find(k=>k.toLowerCase()===s)||""};
-function mouProgress(scope,posts,tasks,inM){
-  const sc=scope||{},keys=SCOPE_TYPES.filter(k=>+sc[k]>0),out={};
-  for(const k of SCOPE_TYPES)out[k]={target:+sc[k]||0,live:0,planned:0};
-  for(const p of posts){if(!inM(p.date))continue;const k=MOU_FMT(p.format);if(!k||k==="Banner / ad creative")continue;out[k].planned++;if(p.status==="Published"&&p.url)out[k].live++}
-  for(const t of tasks){if(t.type!=="Banner / ad creative")continue;const done=t.status==="Done"&&inM(t.done_on||t.doneOn);if(done){out["Banner / ad creative"].live++;out["Banner / ad creative"].planned++}else if(inM(t.due))out["Banner / ad creative"].planned++}
-  const target=keys.reduce((a,k)=>a+out[k].target,0),live=keys.reduce((a,k)=>a+Math.min(out[k].live,out[k].target),0);
-  return{rows:out,keys,target,live,extra:SCOPE_TYPES.filter(k=>!keys.includes(k)&&out[k].live).map(k=>[k,out[k].live]),pct:target?Math.round(live/target*100):null};
+// which MOU line a task counts towards (null = not an MOU item)
+function mouTaskKey(t){
+  const ty=t.type||"",dp=t.dept||"";
+  if(ty==="LinkedIn post")return"LinkedIn post";
+  if(String(t.platform||"")==="LinkedIn"&&(SCOPE_TYPES.includes(ty)||ty==="Caption / copy"))return"LinkedIn post";
+  if(SCOPE_TYPES.includes(ty)&&["Design","Video Editing","Social Media"].includes(dp))return ty;
+  if(ty==="Shoot")return"Shoot";
+  if(ty==="Blog / page")return"Blog / article";
+  if(ty==="Report"&&dp==="Performance Marketing")return"Ads report";
+  if(ty==="Creator campaign")return"Influencer";
+  return null;
 }
-const MOU_DEPT={"Static":"Design","Carousel":"Design","Story":"Design","Banner / ad creative":"Design","Reel":"Video Editing","Motion":"Video Editing"};
+// live = calendar post published with its link, or task marked Done in the cycle; a task made from a calendar post counts once (through the post)
+function mouProgress(scope,posts,tasks,inM){
+  const sc=scope||{},keys=MOU_TYPES.filter(k=>+sc[k]>0),out={};
+  for(const k of MOU_TYPES)out[k]={target:+sc[k]||0,live:0,planned:0};
+  const postIds=new Set(posts.map(p=>p._id??p.id));
+  for(const p of posts){if(!inM(p.date))continue;const k=p.platform==="LinkedIn"?"LinkedIn post":MOU_FMT(p.format);if(!k||k==="Banner / ad creative")continue;out[k].planned++;if(p.status==="Published"&&p.url)out[k].live++}
+  for(const t of tasks){const pid=t.postId??t.post_id;if(pid&&postIds.has(pid))continue;const k=mouTaskKey(t);if(!k)continue;
+    if(t.status==="Done"){if(inM(t.doneOn||t.done_on)){out[k].live++;out[k].planned++}}else if(inM(t.due))out[k].planned++}
+  const target=keys.reduce((a,k)=>a+out[k].target,0),live=keys.reduce((a,k)=>a+Math.min(out[k].live,out[k].target),0);
+  return{rows:out,keys,target,live,extra:MOU_TYPES.filter(k=>!keys.includes(k)&&out[k].live).map(k=>[k,out[k].live]),pct:target?Math.round(live/target*100):null};
+}
+const MOU_DEPT={"Static":"Design","Carousel":"Design","Story":"Design","Banner / ad creative":"Design","Reel":"Video Editing","Motion":"Video Editing","LinkedIn post":"Account Manager","Shoot":"Account Manager","Blog / article":"SEO","Ads report":"Performance Marketing","Influencer":"Influencer Marketing"};
+const MOU_DEPTS=[...new Set(Object.values(MOU_DEPT))];
 const mouDeptScope=(sc,d)=>d?Object.fromEntries(Object.entries(sc||{}).filter(([k])=>MOU_DEPT[k]===d)):sc;
 const mouChipCls=(l,t,pace)=>l>=t?"ok":l>=t*pace?"info":"warn";
 function mouBrands(){
@@ -2906,26 +2925,27 @@ function vMou(){
   const today=todayISO(),cm=today.slice(0,7),months=[addDays(cm+"-01",-31).slice(0,7),cm];
   const m=months.includes(S.mouMonth)?S.mouMonth:cm;
   const brands=mouBrands().sort((a,b)=>a.name.localeCompare(b.name));
-  const f=S.mouF||(S.mouF={am:"",q:"",dept:""});const types=f.dept?SCOPE_TYPES.filter(k=>MOU_DEPT[k]===f.dept):SCOPE_TYPES;
+  const f=S.mouF||(S.mouF={am:"",q:"",dept:""});
   const amOpts=[...new Set(brands.map(c=>c.am).filter(a=>a&&person(a)))].sort();
   const list=brands.filter(c=>(!f.am||c.am===f.am)&&(!f.q||c.name.toLowerCase().includes(f.q.toLowerCase())));
   const rows=list.map(c=>{const inM=d=>inCycle(c.name,m,d);const r=cycleRange(c.name,m);
     const span=(new Date(r.end)-new Date(r.start))/864e5+1,gone=Math.max(0,Math.min(span,(new Date(today)-new Date(r.start))/864e5+1));
     return{c,r,pace:m<cm?1:gone/span,daysLeft:Math.max(0,Math.round(span-gone)),full:mouProgress(c.scope,S.posts.filter(p=>p.client===c.name),S.tasks.filter(t=>t.client===c.name),inM),pr:mouProgress(mouDeptScope(c.scope,f.dept),S.posts.filter(p=>p.client===c.name),S.tasks.filter(t=>t.client===c.name),inM)}});
+  const types=MOU_TYPES.filter(k=>(!f.dept||MOU_DEPT[k]===f.dept)&&rows.some(x=>x.pr.rows[k].target||x.pr.rows[k].live));
   const set=rows.filter(x=>x.pr.target),unset=rows.filter(x=>!x.pr.target);
   const behind=set.filter(x=>x.pr.live<x.pr.target*x.pace*0.9).length;
-  const deptSum=["Design","Video Editing"].map(d=>{let t=0,l=0,b=0;for(const x of rows){const ks=x.full.keys.filter(k=>MOU_DEPT[k]===d);if(!ks.length)continue;const tt=ks.reduce((a,k)=>a+x.full.rows[k].target,0),ll=ks.reduce((a,k)=>a+Math.min(x.full.rows[k].live,x.full.rows[k].target),0);t+=tt;l+=ll;if(ll<tt*x.pace*0.9)b++}return{d,t,l,b}}).filter(x=>x.t);
+  const deptSum=MOU_DEPTS.map(d=>{let t=0,l=0,b=0;for(const x of rows){const ks=x.full.keys.filter(k=>MOU_DEPT[k]===d);if(!ks.length)continue;const tt=ks.reduce((a,k)=>a+x.full.rows[k].target,0),ll=ks.reduce((a,k)=>a+Math.min(x.full.rows[k].live,x.full.rows[k].target),0);t+=tt;l+=ll;if(ll<tt*x.pace*0.9)b++}return{d,t,l,b}}).filter(x=>x.t);
   const canScope=c=>S.canWrite&&(role()==="ceo"||isOps(S.me)||isAmOf(c,S.me));
   const cell=(x,k)=>{const o=x.pr.rows[k];if(!o.target)return o.live?`<td class="num muted" title="Extra, not in MOU">+${o.live}</td>`:`<td class="num muted">—</td>`;
     return`<td class="num"><span class="chip ${mouChipCls(o.live,o.target,x.pace)}" title="${o.planned} in the calendar / tasks this cycle">${o.live} / ${o.target}</span></td>`};
   const bar=x=>`<div style="display:flex;align-items:center;gap:8px;min-width:150px"><div style="flex:1;height:8px;border-radius:6px;background:var(--line,#e5e7eb);position:relative;overflow:hidden"><span style="position:absolute;inset:0 auto 0 0;width:${Math.min(100,x.pr.pct)}%;background:${x.pr.live>=x.pr.target?"var(--ok)":x.pr.live>=x.pr.target*x.pace*0.9?"var(--accent,#0e7a43)":"var(--warn,#b45309)"}"></span><span title="Where it should be by today" style="position:absolute;top:-2px;bottom:-2px;left:${Math.round(x.pace*100)}%;width:2px;background:var(--ink,#14251c);opacity:.5"></span></div><b style="font-weight:600">${x.pr.pct}%</b></div>`;
-  return`<div class="head"><div><div class="eyebrow">Clients</div><h1>MOU delivery</h1><p>What each brand's MOU promises every month, against what has gone live (published with a link) in the current billing cycle. Updates as soon as a post link is added or a task is marked Done.</p></div>
+  return`<div class="head"><div><div class="eyebrow">Clients</div><h1>MOU delivery</h1><p>What each brand's MOU promises every month, against what has gone live (published with a link) in the current billing cycle. Counts a calendar post once it is published with its link, and a task once it is marked Done (a task made from a calendar post counts once). Shoots and LinkedIn posts are the Account Manager's: log each as a task (type Shoot or LinkedIn post) and mark it Done.</p></div>
   <div class="filters"><label for="mou-month" class="muted">Cycle</label><select id="mou-month">${months.map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select></div></div>
   <div class="kpis"><div class="kpi"><b>${set.length}</b><span>Brands with MOU deliverables</span></div><div class="kpi ok"><b>${set.filter(x=>x.pr.live>=x.pr.target).length}</b><span>Fully delivered</span></div><div class="kpi ${behind?"warn":""}"><b>${behind}</b><span>Behind pace</span></div><div class="kpi ${unset.length?"info":""}"><b>${unset.length}</b><span>Deliverables not set</span></div></div>
-  ${deptSum.length?`<section class="panel"><header><h2>By department</h2><span class="muted">who makes it · Design: static, carousel, story, banner · Video Editing: reel, motion</span></header><div class="kpis" style="border-radius:10px">${deptSum.map(x=>`<div class="kpi ${x.b?"warn":x.l>=x.t?"ok":""}"><b>${x.l} / ${x.t}</b><span>${esc(x.d)} live${x.b?` · ${x.b} brand${x.b===1?"":"s"} behind`:""}</span></div>`).join("")}</div></section>`:""}
-  <div class="filters"><input id="mou-q" type="search" placeholder="Search brand" value="${esc(f.q)}" aria-label="Search brand">${amOpts.length>1?`<select data-mouf="am" aria-label="Account Manager"><option value="">All Account Managers</option>${amOpts.map(a=>`<option ${a===f.am?"selected":""}>${esc(a)}</option>`).join("")}</select>`:""}<select data-mouf="dept" aria-label="Department"><option value="">All departments</option>${["Design","Video Editing"].map(d=>`<option ${d===f.dept?"selected":""}>${d}</option>`).join("")}</select></div>
+  ${deptSum.length?`<section class="panel"><header><h2>By department</h2><span class="muted">who delivers it · Design: static, carousel, story, banner · Video Editing: reel, motion · Account Manager: LinkedIn posts, shoots · SEO: blogs / articles · Performance Marketing: ads reports · Influencer Marketing: influencers</span></header><div class="kpis" style="border-radius:10px">${deptSum.map(x=>`<div class="kpi ${x.b?"warn":x.l>=x.t?"ok":""}"><b>${x.l} / ${x.t}</b><span>${esc(x.d)} live${x.b?` · ${x.b} brand${x.b===1?"":"s"} behind`:""}</span></div>`).join("")}</div></section>`:""}
+  <div class="filters"><input id="mou-q" type="search" placeholder="Search brand" value="${esc(f.q)}" aria-label="Search brand">${amOpts.length>1?`<select data-mouf="am" aria-label="Account Manager"><option value="">All Account Managers</option>${amOpts.map(a=>`<option ${a===f.am?"selected":""}>${esc(a)}</option>`).join("")}</select>`:""}<select data-mouf="dept" aria-label="Department"><option value="">All departments</option>${MOU_DEPTS.map(d=>`<option ${d===f.dept?"selected":""}>${d}</option>`).join("")}</select></div>
   <section class="panel"><header><h2>Live vs MOU · ${esc(monthName(m))}</h2><span class="muted">live / promised per month · the line on each bar is where it should be by today</span></header>
-  ${set.length?`<div class="scroll"><table><thead><tr><th>Brand</th><th>AM</th><th>Cycle</th>${types.map(k=>`<th class="num" title="${esc(MOU_DEPT[k])}">${esc(k.replace(" / ad creative",""))}<div class="muted" style="font-size:10px;font-weight:400">${MOU_DEPT[k]==="Design"?"Design":"Video"}</div></th>`).join("")}<th>Delivered</th><th></th></tr></thead><tbody>
+  ${set.length?`<div class="scroll"><table><thead><tr><th>Brand</th><th>AM</th><th>Cycle</th>${types.map(k=>`<th class="num" title="${esc(MOU_DEPT[k])}">${esc(k.replace(" / ad creative",""))}<div class="muted" style="font-size:10px;font-weight:400">${esc(MOU_DEPT[k]==="Account Manager"?"AM":MOU_DEPT[k]==="Video Editing"?"Video":MOU_DEPT[k]==="Performance Marketing"?"Ads":MOU_DEPT[k]==="Influencer Marketing"?"Influencer":MOU_DEPT[k])}</div></th>`).join("")}<th>Delivered</th><th></th></tr></thead><tbody>
   ${set.sort((a,b)=>(a.pr.live/a.pr.target-a.pace)-(b.pr.live/b.pr.target-b.pace)).map(x=>`<tr><td><b style="font-weight:600">${esc(x.c.name)}</b>${mouChip(x.c.name)}</td><td class="muted">${esc(x.c.am||"—")}</td><td class="muted" style="white-space:nowrap">${esc(cycleDates(x.c.name,m))}${m===cm?`<div style="font-size:11px">${x.daysLeft} day${x.daysLeft===1?"":"s"} left</div>`:""}</td>${types.map(k=>cell(x,k)).join("")}<td>${bar(x)}</td><td>${canScope(x.c)?`<button class="btn sm ghost" data-scope="${esc(x.c.name)}">Edit</button>`:""}</td></tr>`).join("")}
   </tbody></table></div>`:`<div class="empty">No brand in your list has its monthly MOU deliverables filled in yet.</div>`}</section>
   ${unset.length?`<section class="panel"><header><h2>Deliverables not set</h2><span class="muted">${unset.length} brand${unset.length===1?"":"s"} · fill the monthly numbers from the MOU so delivery can be tracked</span></header><div class="items">${unset.map(x=>`<div class="item"><span class="stripe warn"></span><span class="t">${esc(x.c.name)}</span><span class="meta">AM ${esc(x.c.am||"—")} · ${x.pr.extra.length?x.pr.extra.map(([k,n])=>`${n} ${k.toLowerCase().replace(" / ad creative","")}`).join(", ")+" live":"nothing live"} this cycle</span>${canScope(x.c)?`<button class="btn sm" data-scope="${esc(x.c.name)}">Set deliverables</button>`:""}${mouChip(x.c.name)}</div>`).join("")}</div></section>`:""}`;
@@ -2934,7 +2954,7 @@ document.addEventListener("change",e=>{const t=e.target;if(t.id==="mou-month"){S
 document.addEventListener("input",e=>{if(e.target.id!=="mou-q")return;S.mouF={...(S.mouF||{}),q:e.target.value};const pos=e.target.selectionStart;renderView();const n=$("#mou-q");if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}});
 // portal: the brand sees its own MOU deliverables and progress this month (and the MOU file if the CEO allows it)
 function portalMouPanel(P){
-  const sh=P.show||{},mou=sh.mou&&P.mou,sc=P.scope||{};const hasScope=SCOPE_TYPES.some(k=>+sc[k]>0);if(!mou&&!hasScope)return"";
+  const sh=P.show||{},mou=sh.mou&&P.mou,sc=P.scope||{};const hasScope=MOU_TYPES.some(k=>+sc[k]>0);if(!mou&&!hasScope)return"";
   const m=todayISO().slice(0,7),inM=d=>!!d&&String(d).slice(0,7)===m;
   const pr=mouProgress(sc,P.posts||[],P.tasks||[],inM);
   return`<section class="panel"><header><h2>Your plan this month</h2><span class="muted">${esc(monthName(m))}${mou?` · <a href="${esc(mou.url)}" target="_blank" rel="noopener noreferrer">📄 Your MOU</a>${mou.extra_url?` · <a href="${esc(mou.extra_url)}" target="_blank" rel="noopener noreferrer">📄 Other services</a>`:""}`:""}</span></header>
