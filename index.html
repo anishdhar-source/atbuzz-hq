@@ -750,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-14e";
+const HQ_BUILD="2026-12-14f";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -2393,7 +2393,7 @@ function autoData(key,n,m){
   if(key==="ads_results"){const cs=brandsAs(n,"pm");return fmtChg(pctChg(sumRep(cs,m,"results"),sumRep(cs,prev,"results")))}
   if(key==="ads_cpr"){const cs=brandsAs(n,"pm"),cpr=mm=>{const sp=sumRep(cs,mm,"spend"),rs=sumRep(cs,mm,"results");return sp&&rs?sp/rs:null};return fmtChg(pctChg(cpr(m),cpr(prev)))}
   if(key==="fin_billed"||key==="fin_collected"){
-    if(!canSeeBills())return{v:"Visible to Finance and the CEO",n:null};
+    if(!canSeeBills())return{v:"Visible to Finance, Vineet and the CEO",n:null};
     if(key==="fin_billed"){const cs=(S.checks||[]).filter(c=>String(c.billRequestedAt||"").slice(0,7)===m);if(!cs.length)return{v:"No bill requests yet",n:null};
       const ok=cs.filter(c=>c.invoiced&&c.invoicedAt&&(new Date(c.invoicedAt)-new Date(c.billRequestedAt))<=2*864e5).length,x=Math.round(ok/cs.length*100);return{v:`${x}% (${ok}/${cs.length})`,n:x}}
     const bs=(S.bills||[]).filter(b=>b.month===m),tot=bs.reduce((a,b)=>a+(+b.amount||0),0);if(!tot)return{v:"No bills this month",n:null};
@@ -4118,7 +4118,9 @@ async function markPosted(id,btn){
 }
 
 /* ===== Client bills (PI + payment) ===== */
-const canSeeBills=()=>role()==="ceo"||role()==="finance"||(isOps(S.me)&&!isFO(S.me)&&!isTech(S.me));
+// Bills and MOU links: CEO, Finance and the Operations Manager (Vineet). Brands see their own bills in the portal.
+const isOpsMgr=n=>person(n)?.role==="ops"&&/^\s*operations manager/i.test(person(n)?.position||"");
+const canSeeBills=()=>role()==="ceo"||role()==="finance"||isOpsMgr(S.me);
 const canEditBills=()=>S.canWrite&&(role()==="ceo"||role()==="finance");
 function vBills(){
   const t=todayISO(),cur=t.slice(0,7);
@@ -5309,9 +5311,9 @@ function accessMatrixHTML(){
   const rows=[
     ["Tasks","All","All","All","Their team & brands","Own + tasks they raised",N,N,"Their own work (if switched on)"],
     ["Content calendar & posting times","All","All","All","Their brands","Designers: their posts",N,N,"Their calendar (if on)"],
-    ["Account cycle","All brands, up to Paid","All brands, up to Paid","All brands, up to delivery","Their brands, up to delivery","Their brands, up to delivery","All brands, up to delivery","All brands, up to Paid",N],
+    ["Account cycle","All brands, up to Paid","All brands; billing and paid: Vineet only","All brands, up to delivery","Their brands, up to delivery","Their brands, up to delivery","All brands, up to delivery","All brands, up to Paid",N],
     ["Delivery check · approve & send to Finance",Y,Y,N,N,N,N,"View",N],
-    ["Bills · add PI / invoice",Y,"View",N,N,N,N,Y,"Their own bills (if on)"],
+    ["Bills · add PI / invoice",Y,"Vineet: view",N,N,N,N,Y,"Their own bills (if on)"],
     ["Client feedback · reply",Y,Y,Y,"Their brands",N,N,N,"Send notes"],
     ["Active hours (HQ, not greytHR)","All","All","All","Their team","Their team, if they lead one","All",N,N],
     ["Performance · KRA & KPI","All","Team","All","Their team","Own","All",N,N],
@@ -5323,7 +5325,7 @@ function accessMatrixHTML(){
     ["Notes","Own + shared","Own + shared","Own + shared","Own + shared","Own + shared","Own + shared","Own + shared",N],
     ["🔒 Vault (passwords, locked links)","Open + give access","Open + give access","Open + give access","Only if given access","Only if given access","Only if given access","Only if given access",N],
     ["Move people / one-click hand-over",Y,N,N,N,N,Y,N,N],
-    ["MOU links",Y,"Vineet, Priyanka",N,N,N,N,Y,N],
+    ["MOU links",Y,"Vineet",N,N,N,N,Y,N],
     ["View the app as someone",Y,N,N,N,N,N,N,N]];
   return`<div class="scroll"><table class="va-matrix"><thead><tr><th>What</th>${cols.map(c=>`<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr><td><b style="font-weight:600">${r[0]}</b></td>${r.slice(1).map(v=>`<td class="${v===N?"va-no":v===Y?"va-yes":""}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
   <p class="muted" style="font-size:12px;margin:8px 0 0">Operations = Vineet and Priyanka. Tech Admin = everything Operations has except money: no bills, MOU links, fees or payment status, and no delivery check (it shows invoices). Brands never see other brands, and only see sections you switch on in Client portal. Each person's private notes stay private, even in "View as".</p>`;
