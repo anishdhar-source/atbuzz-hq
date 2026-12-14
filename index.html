@@ -750,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-11e";
+const HQ_BUILD="2026-12-14a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -768,8 +768,8 @@ const DEPT_FIELD={"Design":"designer","Video Editing":"designer","Social Media":
 const HOME_DEPT={"Creative":"Design","Production":"Production","Performance Marketing":"Performance Marketing","SEO":"SEO","Website":"Website","Influencer Marketing":"Influencer Marketing","Account Management":"Social Media","Operations":"Social Media"};
 const PREFIX={"Nikita":"NK","Kritika":"KR","Vanshita Sharma":"VS","Gunjan":"GJ","Khushi Saraswat":"KS","Sohan Rodrick":"SR","Priyanka Basu":"PB","Vineet Kumar":"VK"};
 const DEPT_PREFIX={"Performance Marketing":"PM","SEO":"SEO","Website":"WEB","Influencer Marketing":"INF"};
-const NON_DELIVERY=["HR","Finance","Business Development","Leadership","Client","Founder's Office"];
-const DEPT_LIST=["Leadership","Founder's Office","Operations","Account Management","Creative","Production","Performance Marketing","SEO","Website","Influencer Marketing","Business Development","HR","Finance"];
+const NON_DELIVERY=["HR","Finance","Business Development","Leadership","Client","Founder's Office","Tech"];
+const DEPT_LIST=["Leadership","Tech","Operations","Account Management","Creative","Production","Performance Marketing","SEO","Website","Influencer Marketing","Business Development","HR","Finance"];
 const ROLE_LABEL={ceo:"CEO · Admin",ops:"Operations",manager:"Account Manager",employee:"Employee",hr:"HR",finance:"Finance",client:"Client"};
 const STAFF_ROLES=["ceo","ops","manager","employee"];
 const INTERNAL="Internal (At Buzz team)";
@@ -817,7 +817,9 @@ function roleOf(n){const r=person(n)?.role;return r==="ceo"?"ceo":r==="client"?"
 const staffCount=()=>S.team.filter(p=>p.role!=="client").length;
 const isOps=n=>person(n)?.role==="ops";
 const isFO=n=>person(n)?.dept==="Founder's Office";
-const roleLabel=p=>p?.dept==="Founder's Office"&&p.role!=="ceo"?"Founder's Office":ROLE_LABEL[p?.role]||"";
+// Tech Admin: role ops + dept Tech. Everything Operations has, but no money: no bills, MOUs, fees, and no delivery approval (that starts billing).
+const isTech=n=>person(n)?.dept==="Tech";
+const roleLabel=p=>p?.dept==="Tech"&&p.role!=="ceo"?"Tech Admin":p?.dept==="Founder's Office"&&p.role!=="ceo"?"Founder's Office":ROLE_LABEL[p?.role]||"";
 const role=()=>roleOf(S.me);
 function reportsTree(name){const out=new Set([name]);let grew=true;while(grew){grew=false;for(const p of S.team){if(out.has(p.reportsTo)&&!out.has(p.name)){out.add(p.name);grew=true}}}return out}
 const TEAM_ROLES=[["am","Account Manager"],["designer","Designer"],["video","Video editor"],["pm","Performance Marketing"],["seo","SEO"],["web","Website"],["inf","Influencer"],["prod","Production"]];
@@ -1127,7 +1129,7 @@ function tabsForBase(){
     const t=[["today","My team today"],["approvals","Approvals"],["work","Team work"]];
     if(isOps(me)||managerScope(me).clients.length)t.push(["calendar","Content calendar"]);
     if(reportClients().length)t.push(["clients","Client reports"]);
-    t.push(["team","Team load"]);if(isOps(me)&&!isFO(me))t.push(["delivery","Delivery check"]);if(isOps(me))t.push(["bills","Bills"],["pipeline","New wins"]);if(canForms())t.push(["forms","Onboarding"]);if(canLinksTab())t.push(["links","Brand links"]);if(isOps(me))t.push(["desk","Design desk"],["setup","Clients & teams"],["access","Team & access"]);if(isOps(me)||S.clients.some(c=>isAmOf(c,me)))t.push(["portal","Client portal"]);if(isOps(me)||reportsTree(me).size>1)t.push(["attendance","Active hours"]);t.push(["kra",reportsTree(me).size>1?"KRA & KPI":"My KRA & KPI"]);t.push(["how","How work moves"]);return t;
+    t.push(["team","Team load"]);if(isOps(me)&&!isFO(me)&&!isTech(me))t.push(["delivery","Delivery check"]);if(isOps(me)&&canSeeBills())t.push(["bills","Bills"]);if(isOps(me))t.push(["pipeline","New wins"]);if(canForms())t.push(["forms","Onboarding"]);if(canLinksTab())t.push(["links","Brand links"]);if(isOps(me))t.push(["desk","Design desk"],["setup","Clients & teams"],["access","Team & access"]);if(isOps(me)||S.clients.some(c=>isAmOf(c,me)))t.push(["portal","Client portal"]);if(isOps(me)||reportsTree(me).size>1)t.push(["attendance","Active hours"]);t.push(["kra",reportsTree(me).size>1?"KRA & KPI":"My KRA & KPI"]);t.push(["how","How work moves"]);return t;
   }
   const prod=isProduction(me);
   const t=prod?[["shoots","Shoot plan"],["mine","My shoots"]]:[["mine","My tasks"]];
@@ -1735,7 +1737,7 @@ function tdAuto(who){
   return out.sort((a,b)=>a.o-b.o);
 }
 const tdCount=who=>S.isClient||!who?0:tdAuto(who).length+tdItems(who).filter(x=>!x.done).length;
-const tdSeesAll=()=>role()==="ceo"||(person(S.me)?.dept==="Operations");
+const tdSeesAll=()=>role()==="ceo"||["Operations","Tech"].includes(person(S.me)?.dept);
 const tdCanTeam=()=>tdSeesAll()||reportsTree(S.me).size>1;
 function tdPeople(){
   const me=S.me;
@@ -1918,7 +1920,7 @@ function vDelivery(){
   ${r0Note()}`;
 }
 const r0Note=()=>`<div class="notice green">Operations presses <b>Approve &amp; send to Finance</b> once the delivered work matches the brand's scope; Finance gets a pop-up and the brand moves to <b>Ready to bill</b>. Adding the PI in Bills ticks <b>Invoiced</b> by itself. Press <b>Details</b> to see every delivered item with its date, approval and output link.</div>`;
-const canApproveDelivery=()=>S.canWrite&&(role()==="ceo"||(isOps(S.me)&&!isFO(S.me)));
+const canApproveDelivery=()=>S.canWrite&&(role()==="ceo"||(isOps(S.me)&&!isFO(S.me)&&!isTech(S.me)));
 function approvalCell(r,m,canAp){
   const k=r.chk;
   if(k.approvedBy)return`<div class="ap-cell"><span class="chip ok">✓ ${esc(first(k.approvedBy))} · ${esc(fmtD(String(k.approvedAt||k.billRequestedAt||"").slice(0,10)))}</span>${k.invoiced?"":`<span class="chip info">With Finance</span>`}${canAp&&!k.invoiced?`<button class="btn sm ghost" data-billundo="${esc(r.c.name)}|${m}">Undo</button>`:""}</div>`;
@@ -2248,7 +2250,7 @@ function openLead(id){
   S.drawer={kind:"lead",id:id||null};
   const admin=isAdminUI(),locked=!!l?.clientName;
   const can=S.canWrite&&canBD()&&!locked,v=k=>esc(l?.[k]??"");
-  const ams=S.team.filter(p=>["manager","ops"].includes(p.role)&&p.dept!=="Founder's Office").map(p=>p.name).sort();
+  const ams=S.team.filter(p=>["manager","ops"].includes(p.role)&&p.dept!=="Founder's Office"&&p.dept!=="Tech").map(p=>p.name).sort();
   const inp=(lb,k,type="text",cls="",ph="")=>`<div class="field ${cls}"><label for="ld-${k}">${lb}</label><input id="ld-${k}" data-lk="${k}" type="${type}" value="${v(k)}" placeholder="${esc(ph)}" ${can?"":"disabled"}></div>`;
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dld">
   <header><div style="min-width:0"><div class="eyebrow">${locked?"Handed over":l?"Waiting for Operations":"New won client"}</div><h2 id="dld" style="margin-top:4px">${l?esc(l.company):"Add a won client"}</h2></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
@@ -2678,7 +2680,7 @@ function vVault(){
 }
 function vaultAccessPanel(){
   const can=S.canWrite&&canManageVault(),granted=(S.vaultAccess||[]);
-  const auto=S.team.filter(p=>p.active!==false&&(p.role==="ceo"||(p.role==="ops"&&p.dept==="Operations"))).map(p=>p.name);
+  const auto=S.team.filter(p=>p.active!==false&&(p.role==="ceo"||(p.role==="ops"&&["Operations","Tech"].includes(p.dept)))).map(p=>p.name);
   const avail=S.team.filter(p=>p.active!==false&&p.role!=="client"&&!auto.includes(p.name)&&!granted.some(g=>g.person===p.name)).sort((a,b)=>a.name.localeCompare(b.name));
   return`<section class="panel"><header><h2>Who can open the vault</h2><span class="muted">They still need the vault key from you</span></header><div class="body">
   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${auto.map(n=>`<span class="chip ok">${esc(n)} · always</span>`).join("")}${granted.map(g=>`<span class="chip">${esc(g.person)}${can?` <button class="linkbtn" data-vrevoke="${esc(g.person)}" aria-label="Remove ${esc(g.person)}">✕</button>`:""}</span>`).join("")}</div>
@@ -3880,7 +3882,7 @@ async function markPosted(id,btn){
 }
 
 /* ===== Client bills (PI + payment) ===== */
-const canSeeBills=()=>role()==="ceo"||role()==="finance"||(isOps(S.me)&&!isFO(S.me));
+const canSeeBills=()=>role()==="ceo"||role()==="finance"||(isOps(S.me)&&!isFO(S.me)&&!isTech(S.me));
 const canEditBills=()=>S.canWrite&&(role()==="ceo"||role()==="finance");
 function vBills(){
   const t=todayISO(),cur=t.slice(0,7);
@@ -4284,7 +4286,7 @@ async function saveLinks(client,btn){
 function openHandover(from){
   S.drawer={kind:"handover"};
   const amsWith=[...new Set([...S.clients.flatMap(c=>[c.am,c.backupAm]),...(S.clientTeam||[]).filter(t=>t.role==="am").map(t=>t.person)].filter(Boolean))].sort();
-  const targets=S.team.filter(p=>["manager","ops"].includes(p.role)&&p.dept!=="Founder's Office").map(p=>p.name).sort();
+  const targets=S.team.filter(p=>["manager","ops"].includes(p.role)&&p.dept!=="Founder's Office"&&p.dept!=="Tech").map(p=>p.name).sort();
   const f=from||S.hoFrom||amsWith[0]||"";
   const cl=S.clients.filter(c=>isAmOf(c,f)).sort((a,b)=>a.name.localeCompare(b.name));
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dho" style="width:min(560px,100%)">
@@ -5059,34 +5061,35 @@ function persist(){store("abhq.tab",S.tab)}
 /* ===== CEO: view the app as anyone ===== */
 function viewAsLabel(p){
   if(!p)return"";
+  if(p.dept==="Tech"&&p.role==="ops")return"Tech Admin";
   if(p.dept==="Founder's Office")return"Founder's Office";
   if(p.role==="manager")return"Account Manager / Team lead";
   return ROLE_LABEL[p.role]||"Employee";
 }
 function accessMatrixHTML(){
-  const cols=["CEO","Operations","Founder's Office","Account Manager","Employee","HR","Finance","Brand"];
+  const cols=["CEO","Operations","Tech Admin","Account Manager","Employee","HR","Finance","Brand"];
   const Y="✓",N="—";
   const rows=[
     ["Tasks","All","All","All","Their team & brands","Own + tasks they raised",N,N,"Their own work (if switched on)"],
     ["Content calendar & posting times","All","All","All","Their brands","Designers: their posts",N,N,"Their calendar (if on)"],
     ["Account cycle","All brands, up to Paid","All brands, up to Paid","All brands, up to delivery","Their brands, up to delivery","Their brands, up to delivery","All brands, up to delivery","All brands, up to Paid",N],
-    ["Delivery check · approve & send to Finance",Y,Y,"View only",N,N,N,"View",N],
+    ["Delivery check · approve & send to Finance",Y,Y,N,N,N,N,"View",N],
     ["Bills · add PI / invoice",Y,"View",N,N,N,N,Y,"Their own bills (if on)"],
     ["Client feedback · reply",Y,Y,Y,"Their brands",N,N,N,"Send notes"],
     ["Active hours (HQ, not greytHR)","All","All","All","Their team","Their team, if they lead one","All",N,N],
     ["Performance · KRA & KPI","All","Team","All","Their team","Own","All",N,N],
     ["SOPs & policies","Edit + approve","Read","Read","Read","Read","Edit","Read",N],
-    ["Download data",Y,Y,N,N,N,Y,Y,"Own reports"],
+    ["Download data",Y,Y,Y,N,N,Y,Y,"Own reports"],
     ["Clients & teams set-up",Y,Y,Y,N,N,N,N,N],
     ["Logins & access levels","All","Logins only","Logins only",N,N,N,N,N],
     ["Schedule, calls, chat",Y,Y,Y,Y,Y,Y,Y,N],
     ["Notes","Own + shared","Own + shared","Own + shared","Own + shared","Own + shared","Own + shared","Own + shared",N],
-    ["🔒 Vault (passwords, locked links)","Open + give access","Open + give access",N,"Only if given access","Only if given access","Only if given access","Only if given access",N],
+    ["🔒 Vault (passwords, locked links)","Open + give access","Open + give access","Open + give access","Only if given access","Only if given access","Only if given access","Only if given access",N],
     ["Move people / one-click hand-over",Y,N,N,N,N,Y,N,N],
     ["MOU links",Y,"Vineet, Priyanka",N,N,N,N,Y,N],
     ["View the app as someone",Y,N,N,N,N,N,N,N]];
   return`<div class="scroll"><table class="va-matrix"><thead><tr><th>What</th>${cols.map(c=>`<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr><td><b style="font-weight:600">${r[0]}</b></td>${r.slice(1).map(v=>`<td class="${v===N?"va-no":v===Y?"va-yes":""}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-  <p class="muted" style="font-size:12px;margin:8px 0 0">Operations = Vineet and Priyanka. Founder's Office = Sehej. Brands never see other brands, and only see sections you switch on in Client portal. Each person's private notes stay private, even in "View as".</p>`;
+  <p class="muted" style="font-size:12px;margin:8px 0 0">Operations = Vineet and Priyanka. Tech Admin = everything Operations has except money: no bills, MOU links, fees or payment status, and no delivery check (it shows invoices). Brands never see other brands, and only see sections you switch on in Client portal. Each person's private notes stay private, even in "View as".</p>`;
 }
 function openViewAs(){
   if(!S.isOwner)return;
