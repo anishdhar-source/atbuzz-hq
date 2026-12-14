@@ -750,7 +750,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-14a";
+const HQ_BUILD="2026-12-14b";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1689,7 +1689,7 @@ function vCalendar(){
   const canAdd=plannable().length>0;
   const scopeRow=c=>{const s=c.scope||{},tot=SCOPE_TYPES.reduce((a,k)=>a+(+s[k]||0),0),cal=S.posts.filter(p=>p.client===c.name&&p.date?.slice(0,7)===S.month).length;return`<tr><td><b style="font-weight:600">${esc(c.name)}</b></td><td class="muted">${esc(SCOPE_TYPES.filter(k=>+s[k]).map(k=>s[k]+" "+k.toLowerCase().replace(" / ad creative","")).join(" · ")||"Not set")}</td><td class="num">${cal}${tot?` / ${tot}`:""}</td><td>${tot&&cal<tot?`<span class="chip warn">${tot-cal} to plan</span>`:tot?`<span class="chip ok">Planned</span>`:""}</td><td>${S.canWrite?`<button class="btn sm" data-scope="${esc(c.name)}">Edit scope</button> <button class="btn sm ghost" data-slots="${esc(c.name)}">Posting times</button>`:""}</td></tr>`};
   return`<div class="head"><div><div class="eyebrow">${esc(person(S.me)?.position||"Account Manager")}</div><h1>${cf.client?esc(cf.client)+": content calendar":"Content calendar"}</h1><p>${pend.length} posts in ${monthName(S.month)} · ${pend.filter(p=>p.status==="Published").length} published</p></div>
-  <div class="filters"><label for="f-month" class="muted">Month</label><select id="f-month">${months.map(x=>`<option value="${x}" ${x===S.month?"selected":""}>${monthName(x)}</option>`).join("")}</select>${canAdd?`<button class="btn primary" data-addpost="1">Add post</button>`:""}</div></div>
+  <div class="filters"><label for="f-month" class="muted">Month</label><select id="f-month">${months.map(x=>`<option value="${x}" ${x===S.month?"selected":""}>${monthName(x)}</option>`).join("")}</select>${canAdd?`<button class="btn" data-ciopen="1">Import calendar</button> <button class="btn primary" data-addpost="1">Add post</button>`:""}</div></div>
   ${S.month===todayISO().slice(0,7)?postingTodayPanel(sc.posts):""}
   ${one?moodboardStrip(cf.client,S.month):""}
   ${one?autoStrip(cf.client):""}
@@ -3056,6 +3056,177 @@ async function saveNewPost(btn){
   if(r.error){toast(errMsg(r.error,"Couldn't add the post"));return}
   (r.data||[row]).forEach(x=>applyRow("posts",x));closeDrawer();toast(`Added for ${fmtD(date)}${tm?` at ${t12(tm)}`:""}`);render();
 }
+/* ===== Import a content calendar: Google Sheet / Excel or CSV on Drive (via calendar-fetch) or rows pasted from any sheet or Canva table ===== */
+const CI_FIELDS=[["date","Date"],["time","Posting time"],["platform","Platform"],["format","Format"],["pillar","Pillar / theme"],["caption","Post idea / caption"],["media","Creative / reference link"]];
+const CI_RX={date:/\b(date|go ?live|live on|publish(ing)?|posting day|post day|schedule[d]?)\b/i,time:/\btime\b/i,platform:/platform|channel|network|social media|handle/i,format:/format|post type|content type|creative type|^type$/i,pillar:/pillar|theme|category|bucket|campaign|topic|occasion|festival|day special/i,media:/\b(link|url|drive|reference|ref|creative|asset|design)\b/i,caption:/caption|copy|idea|concept|description|content|brief|text|hook|details|post$/i};
+const CI_MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,nov:11,dec:12};
+const ciCol=i=>{let s="";i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+const ciPad=n=>String(n).padStart(2,"0");
+function ciDate(v,ym){
+  const s=String(v||"").trim().toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g,"$1");if(!s)return null;
+  const [fy,fm]=ym.split("-").map(Number);
+  const ok=(y,m,d)=>{if(y<100)y+=2000;if(!(m>=1&&m<=12&&d>=1&&d<=31))return null;const dt=new Date(Date.UTC(y,m-1,d));return dt.getUTCMonth()===m-1?`${y}-${ciPad(m)}-${ciPad(d)}`:null};
+  let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return ok(+m[1],+m[2],+m[3]);
+  m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?\b/);if(m)return ok(m[3]?+m[3]:fy,+m[2],+m[1]);
+  m=s.match(/(\d{1,2})[\s\-,.]*([a-z]{3,9})\.?[\s\-,.']*(\d{4}|\d{2})?\b/);if(m&&CI_MON[m[2].slice(0,m[2]==="sept"?4:3)])return ok(m[3]?+m[3]:fy,CI_MON[m[2].slice(0,3)],+m[1]);
+  m=s.match(/([a-z]{3,9})\.?[\s\-,.]*(\d{1,2})\b(?:[\s,.']*(\d{4}))?/);if(m&&CI_MON[m[1].slice(0,3)])return ok(m[3]?+m[3]:fy,CI_MON[m[1].slice(0,3)],+m[2]);
+  m=s.match(/^(\d{1,2})$/);if(m)return ok(fy,fm,+m[1]);
+  m=s.match(/^(\d{5})(\.\d+)?$/);if(m){const d=new Date(Date.UTC(1899,11,30)+(+m[1])*864e5);return ok(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate())}
+  return null;
+}
+function ciTime(v){
+  const s=String(v||"").trim().toLowerCase();if(!s)return"";
+  const m=s.match(/(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?/g)?.map(x=>x.match(/(\d{1,2})(?:[:.](\d{2}))?\s*(a|p)?/)).find(x=>x&&(x[2]!=null||x[3]));
+  if(!m)return"";let h=+m[1];const mi=+(m[2]||0);if(m[3]==="p"&&h<12)h+=12;if(m[3]==="a"&&h===12)h=0;
+  return h<24&&mi<60?`${ciPad(h)}:${ciPad(mi)}`:"";
+}
+function ciPlatforms(v,def){
+  const s=String(v||"").toLowerCase();if(!s.trim())return[def];
+  const map=[[/insta|\big\b/,"Instagram"],[/facebook|\bfb\b|meta/,"Facebook"],[/linked ?in|\bli\b/,"LinkedIn"],[/you ?tube|\byt\b|shorts/,"YouTube"],[/twitter|\bx\b/,"X"],[/threads/,"Threads"],[/pinterest/,"Pinterest"]];
+  const out=map.filter(([rx])=>rx.test(s)).map(x=>x[1]);return out.length?out:[def];
+}
+function ciFormat(v,def){
+  const s=String(v||"").toLowerCase();if(!s.trim())return def;
+  if(/carou?s[ae]l|slides?\b/.test(s))return"Carousel";if(/reel/.test(s))return"Reel";if(/stor(y|ies)/.test(s))return"Story";
+  if(/motion|gif|anim/.test(s))return"Motion";if(/video|vlog|ugc/.test(s))return"Video";if(/text|thread|tweet/.test(s))return"Text post";
+  if(/static|single|image|photo|post|banner|creative|graphic|poster/.test(s))return"Static";return def;
+}
+// pasted text: tab separated (Excel, Sheets) or comma separated, with "quoted" cells that may hold new lines
+function ciParseText(t){
+  t=String(t||"").replace(/\r\n?/g,"\n");const sep=t.includes("\t")?"\t":t.split("\n")[0].includes(",")?",":"\t";
+  const rows=[];let row=[],cell="",q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){cell+='"';i++}else q=false}else cell+=ch;continue}
+    if(ch==='"'&&cell==="")q=true;else if(ch===sep){row.push(cell);cell=""}else if(ch==="\n"){row.push(cell);rows.push(row);row=[];cell=""}else cell+=ch}
+  if(cell!==""||row.length){row.push(cell);rows.push(row)}
+  return rows.filter(r=>r.some(c=>String(c).trim()));
+}
+// pasted HTML table (Canva, Google Sheets, Excel online): read cells as text only
+function ciParseHtml(h){
+  try{const doc=new DOMParser().parseFromString(h,"text/html");const tr=[...doc.querySelectorAll("tr")];if(!tr.length)return null;
+    const rows=tr.map(r=>[...r.querySelectorAll("th,td")].map(c=>{const a=c.querySelector("a[href^='http']");const t=(c.innerText||c.textContent||"").replace(/ /g," ").trim();return a&&!t.includes(a.href)?(t?t+" ":"")+a.href:t}));
+    return rows.filter(r=>r.some(c=>c))}catch{return null}
+}
+function ciGuess(rows){
+  let best=0,score=-1;
+  rows.slice(0,15).forEach((r,i)=>{const sc=r.filter(c=>{const s=String(c).trim();return s&&s.length<40&&Object.values(CI_RX).some(rx=>rx.test(s))}).length;if(sc>score){score=sc;best=i}});
+  return score>=2?best:-1;
+}
+function ciAutoMap(){
+  const c=S.ci,rows=c.sheets[c.si]?.rows||[];c.map={};
+  c.header=ciGuess(rows);const head=c.header>=0?rows[c.header]:[];const used=new Set();
+  for(const f of["date","time","platform","format","pillar","media","caption"]){
+    const i=head.findIndex((h,j)=>!used.has(j)&&String(h).trim()&&String(h).trim().length<40&&CI_RX[f].test(String(h).trim()));
+    if(i>=0){c.map[f]=i;used.add(i)}}
+  if(c.map.date==null){const data=rows.slice(c.header+1,c.header+40),w=Math.max(0,...data.map(r=>r.length));
+    for(let j=0;j<w;j++){if(used.has(j))continue;const n=data.filter(r=>ciDate(r[j],c.month)).length;if(n>=Math.max(2,data.length*.5)){c.map.date=j;used.add(j);break}}}
+  if(c.map.caption==null){const data=rows.slice(c.header+1,c.header+40),w=Math.max(0,...data.map(r=>r.length));let bj=-1,bl=0;
+    for(let j=0;j<w;j++){if(used.has(j))continue;const l=data.reduce((a,r)=>a+String(r[j]||"").length,0);if(l>bl){bl=l;bj=j}}if(bj>=0&&bl>20)c.map.caption=bj}
+}
+function ciRows(){
+  const c=S.ci;if(!c?.sheets)return[];const rows=(c.sheets[c.si]?.rows||[]).slice(c.header+1),mp=c.map,out=[];
+  const key=p=>[p.client,p.date,p.platform,(p.caption||p.format||"").toLowerCase().replace(/\s+/g," ").slice(0,80)].join("|");
+  const have=new Set(S.posts.filter(p=>p.client===c.client).map(p=>key({client:p.client,date:String(p.date||"").slice(0,10),platform:p.platform,caption:p.caption,format:p.format})));
+  const get=(r,f)=>mp[f]!=null?String(r[mp[f]]??"").trim():"";
+  rows.forEach((r,ix)=>{
+    const raw={date:get(r,"date"),time:get(r,"time"),platform:get(r,"platform"),format:get(r,"format"),pillar:get(r,"pillar"),caption:get(r,"caption"),media:get(r,"media")};
+    if(!Object.values(raw).some(Boolean))return;
+    const date=ciDate(raw.date,c.month);const fmt=ciFormat(raw.format,c.defFmt);
+    const link=(raw.media.match(/https?:\/\/\S+/)||[])[0]||null;
+    let cap=raw.caption.slice(0,2000);if(hasMedia(cap))cap="";
+    const time=ciTime(raw.time)||(mp.time==null?ciTime(raw.date.split(/\s+/).slice(1).join(" ")):"");
+    for(const pl of ciPlatforms(raw.platform,c.defPlat)){
+      const p={row:ix+c.header+2,client:c.client,date,platform:pl,format:fmt,pillar:raw.pillar.slice(0,120)||null,caption:cap||null,media:link,post_time:time||null};
+      p.state=!date?"nodate":have.has(key(p))?"dup":"new";if(p.state==="new")have.add(key(p));out.push(p)}
+  });
+  return out;
+}
+function ciOpen(){
+  const brands=plannable();if(!brands.length){toast("You can import calendars for your own brands");return}
+  const cl=S.calF?.client&&brands.includes(S.calF.client)?S.calF.client:brands[0];
+  S.ci={client:cl,month:S.month||todayISO().slice(0,7),defPlat:"Instagram",defFmt:"Static",sheets:null,si:0,header:-1,map:{},src:"",busy:false,err:""};
+  S.drawer={kind:"ci"};ciRender();
+}
+function ciRender(){
+  const c=S.ci;if(!c)return;const brands=plannable();
+  const rows=c.sheets?c.sheets[c.si]?.rows||[]:[];const w=Math.max(0,...rows.slice(0,60).map(r=>r.length));
+  const colName=j=>{const h=c.header>=0?String(rows[c.header]?.[j]??"").trim():"";return`${ciCol(j)}${h?" · "+h.slice(0,28):""}`};
+  const list=ciRows(),nw=list.filter(p=>p.state==="new"),dup=list.filter(p=>p.state==="dup").length,nod=list.filter(p=>p.state==="nodate").length;
+  const months=[...new Set(nw.map(p=>p.date.slice(0,7)))].sort();
+  const mOpts=[...new Set([addDays(todayISO().slice(0,7)+"-01",-31).slice(0,7),todayISO().slice(0,7),addDays(todayISO().slice(0,7)+"-01",32).slice(0,7),addDays(todayISO().slice(0,7)+"-01",63).slice(0,7),c.month])].sort();
+  const stChip=p=>p.state==="new"?`<span class="chip ok">New</span>`:p.state==="dup"?`<span class="chip">Already in HQ</span>`:`<span class="chip warn">No date, skipped</span>`;
+  $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dci" style="width:min(980px,100%)">
+  <header><div><div class="eyebrow">Content calendar</div><h2 id="dci" style="margin-top:4px">Import a calendar</h2></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
+  <div class="content"><div class="form">
+    <div class="field"><label for="ci-client">Brand</label><select id="ci-client">${brands.map(b=>`<option ${b===c.client?"selected":""}>${esc(b)}</option>`).join("")}</select></div>
+    <div class="field"><label for="ci-month">Month (for dates written without month or year)</label><select id="ci-month">${mOpts.map(x=>`<option value="${x}" ${x===c.month?"selected":""}>${esc(monthName(x))}</option>`).join("")}</select></div>
+    <div class="field full"><label for="ci-url">Calendar link: Google Sheet, or Excel / CSV file on Google Drive</label>
+      <div style="display:flex;gap:8px"><input id="ci-url" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(c.src&&/^https?:/.test(c.src)?c.src:"")}" style="flex:1"><button class="btn primary" id="ci-fetch" ${c.busy?"disabled":""}>${c.busy?"Reading…":"Read link"}</button></div>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">The file must be shared as "Anyone with the link · Viewer". HQ only reads it; nothing is changed in the sheet.</p></div>
+    <div class="field full"><label for="ci-paste">Or paste the rows (from Excel, Google Sheets or a Canva table)</label>
+      <textarea id="ci-paste" style="min-height:70px" placeholder="Select the calendar table including the heading row, copy it (Ctrl/Cmd + C) and paste here (Ctrl/Cmd + V)"></textarea>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">Canva: open the calendar, click the table, select all cells, copy and paste here. Canva pages made of separate text boxes or pictures can't be read; type those in with Add post.</p></div>
+    ${c.err?`<div class="field full"><div class="chip bad" style="white-space:normal;line-height:1.4;padding:8px 10px">${esc(c.err)}</div></div>`:""}
+  </div>
+  ${c.sheets?`<section class="panel" style="margin-top:14px"><header><h2>Match the columns</h2><span class="muted">${esc(c.src&&/^https?:/.test(c.src)?"From the link":"From pasted rows")} · ${rows.length} rows</span></header><div class="body"><div class="form">
+    ${c.sheets.length>1?`<div class="field"><label for="ci-sheet">Sheet / tab</label><select id="ci-sheet">${c.sheets.map((s,i)=>`<option value="${i}" ${i===c.si?"selected":""}>${esc(s.name)} (${s.rows.length} rows)</option>`).join("")}</select></div>`:""}
+    <div class="field"><label for="ci-header">Heading row</label><select id="ci-header"><option value="-1" ${c.header<0?"selected":""}>No heading row</option>${rows.slice(0,15).map((r,i)=>`<option value="${i}" ${i===c.header?"selected":""}>Row ${i+1}: ${esc(r.filter(x=>String(x).trim()).slice(0,4).join(" · ").slice(0,60))}</option>`).join("")}</select></div>
+    ${CI_FIELDS.map(([f,l])=>`<div class="field"><label for="ci-map-${f}">${l}${f==="date"?" *":""}</label><select id="ci-map-${f}" data-cimap="${f}"><option value="">${f==="date"?"Pick the date column":"Not in the sheet"}</option>${Array.from({length:w},(_,j)=>`<option value="${j}" ${c.map[f]===j?"selected":""}>${esc(colName(j))}</option>`).join("")}</select></div>`).join("")}
+    <div class="field"><label for="ci-defplat">Platform when the sheet doesn't say</label><select id="ci-defplat">${POST_PLATFORMS.map(x=>`<option ${x===c.defPlat?"selected":""}>${x}</option>`).join("")}</select></div>
+    <div class="field"><label for="ci-deffmt">Format when the sheet doesn't say</label><select id="ci-deffmt">${POST_FORMATS.map(x=>`<option ${x===c.defFmt?"selected":""}>${x}</option>`).join("")}</select></div>
+  </div></div></section>
+  <section class="panel"><header><h2>Preview</h2><span class="muted">${nw.length} new${dup?` · ${dup} already in HQ`:""}${nod?` · ${nod} without a date`:""}${months.length?` · ${months.map(monthName).join(", ")}`:""}</span></header>
+  ${list.length?`<div class="scroll"><table><thead><tr><th>Row</th><th>Date</th><th>Time</th><th>Platform</th><th>Format</th><th>Pillar</th><th>Post idea / caption</th><th>Link</th><th></th></tr></thead><tbody>${list.slice(0,150).map(p=>`<tr><td class="muted">${p.row}</td><td>${p.date?esc(fmtD(p.date)):"—"}</td><td>${p.post_time?esc(t12(p.post_time)):`<span class="muted">${c.client&&p.date&&suggestTime(c.client,p.platform,p.date)?"usual":"—"}</span>`}</td><td>${esc(p.platform)}</td><td>${esc(p.format)}</td><td>${esc(p.pillar||"")}</td><td style="max-width:320px;white-space:normal">${esc((p.caption||"").slice(0,160))}${(p.caption||"").length>160?"…":""}</td><td>${p.media?"🔗":""}</td><td>${stChip(p)}</td></tr>`).join("")}</tbody></table></div>${list.length>150?`<p class="muted" style="padding:8px 14px">Showing the first 150 of ${list.length}.</p>`:""}`:`<div class="empty">${c.map.date==null?"Pick the date column to see the posts.":"No rows found under the heading row."}</div>`}</section>`:""}
+  </div>
+  <footer><button class="btn" data-close="1">Cancel</button>${c.sheets?`<button class="btn primary" id="ci-go" ${nw.length&&!c.busy?"":"disabled"}>Add ${nw.length} post${nw.length===1?"":"s"} to ${esc(c.client)}</button>`:""}</footer></aside>`;
+  const h=$("#drawerHost");
+  h.querySelector("#ci-client").onchange=e=>{c.client=e.target.value;ciRender()};
+  h.querySelector("#ci-month").onchange=e=>{c.month=e.target.value;if(c.sheets&&c.map.date==null)ciAutoMap();ciRender()};
+  h.querySelector("#ci-fetch").onclick=()=>ciFetch(h.querySelector("#ci-url").value);
+  h.querySelector("#ci-url").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();ciFetch(e.target.value)}};
+  h.querySelector("#ci-paste").onpaste=e=>{e.preventDefault();const dt=e.clipboardData;const html=dt?.getData("text/html")||"";let rows=html.includes("<t")?ciParseHtml(html):null;if(!rows?.length)rows=ciParseText(dt?.getData("text/plain")||"");ciLoad([{name:"Pasted rows",rows}],"paste")};
+  h.querySelector("#ci-paste").oninput=e=>{const v=e.target.value;if(v.trim().split("\n").length>1)ciLoad([{name:"Pasted rows",rows:ciParseText(v)}],"paste")};
+  h.querySelector("#ci-sheet")?.addEventListener("change",e=>{c.si=+e.target.value;ciAutoMap();ciRender()});
+  h.querySelector("#ci-header")?.addEventListener("change",e=>{c.header=+e.target.value;ciRender()});
+  h.querySelectorAll("[data-cimap]").forEach(s=>s.onchange=e=>{const f=e.target.dataset.cimap,v=e.target.value;if(v==="")delete c.map[f];else{for(const k in c.map)if(c.map[k]===+v)delete c.map[k];c.map[f]=+v}ciRender()});
+  h.querySelector("#ci-defplat")?.addEventListener("change",e=>{c.defPlat=e.target.value;ciRender()});
+  h.querySelector("#ci-deffmt")?.addEventListener("change",e=>{c.defFmt=e.target.value;ciRender()});
+  h.querySelector("#ci-go")?.addEventListener("click",ciImport);
+}
+function ciLoad(sheets,src){
+  const c=S.ci;sheets=(sheets||[]).filter(s=>s.rows?.length);
+  if(!sheets.length){c.err="Nothing to read. Copy the table cells (not a picture of the table) and paste again.";ciRender();return}
+  if(sheets.some(s=>s.rows.some(r=>r.some(hasMedia)))){c.err="That contains a picture. Copy only the table text.";ciRender();return}
+  c.sheets=sheets;c.src=src;c.err="";
+  // start on the tab that matches the chosen month, else the first tab that has a heading row
+  const mn=monthName(c.month).split(" ")[0].toLowerCase().slice(0,3);
+  c.si=Math.max(0,sheets.findIndex(s=>s.name.toLowerCase().includes(mn)));if(c.si===0&&ciGuess(sheets[0].rows)<0){const k=sheets.findIndex(s=>ciGuess(s.rows)>=0);if(k>0)c.si=k}
+  ciAutoMap();ciRender();
+}
+async function ciFetch(url){
+  const c=S.ci;url=String(url||"").trim();if(!url){toast("Paste the calendar link first");return}
+  if(/canva\.(com|link|site)/i.test(url)){c.err="Canva designs can't be read automatically. Open the Canva calendar, select the table, copy it and paste it in the box below.";ciRender();return}
+  c.busy=true;c.err="";ciRender();
+  const {data,error}=await sb.functions.invoke("calendar-fetch",{body:{url}});c.busy=false;
+  let msg=data?.error;if(!msg&&error){try{msg=(await error.context?.json?.())?.error}catch{}}
+  if(msg||error||!data?.sheets){c.err=msg||"Couldn't read that link. Try again, or copy the rows and paste them below.";ciRender();return}
+  ciLoad(data.sheets,url);
+}
+async function ciImport(){
+  if(blockedWrite())return;const c=S.ci;if(!canPlanPosts(c.client)){toast("You can import calendars for your own brands");return}
+  const cl=S.clients.find(x=>x.name===c.client);
+  const nw=ciRows().filter(p=>p.state==="new");if(!nw.length)return;
+  const rows=nw.map(p=>({id:"P-"+(crypto.randomUUID?crypto.randomUUID().slice(0,8):Date.now().toString(36)+Math.random().toString(36).slice(2,6)),client:c.client,am:cl?.am||S.me,date:p.date,
+    post_time:p.post_time||suggestTime(c.client,p.platform,p.date)||null,platform:p.platform,format:p.format,pillar:p.pillar,caption:p.caption,media:p.media,status:"Planned"}));
+  c.busy=true;ciRender();let added=0,err=null;
+  for(let i=0;i<rows.length;i+=200){const r=await sb.from("posts").insert(rows.slice(i,i+200)).select();if(r.error){err=r.error;break}(r.data||[]).forEach(x=>applyRow("posts",x));added+=(r.data||[]).length}
+  c.busy=false;
+  if(err&&!added){ciRender();toast(errMsg(err,"Couldn't add the posts"));return}
+  const first=rows.map(r=>r.date).sort()[0];
+  S.calF=S.calF||{client:"",am:"",platform:"",status:"",view:"cal"};S.calF.client=c.client;if(first)S.month=first.slice(0,7);
+  S.ci=null;closeDrawer();S.tab="calendar";persist();render();
+  toast(err?`Added ${added} posts, then stopped: ${errMsg(err,"error")}`:`Added ${added} post${added===1?"":"s"} to ${c.client}'s calendar`);
+}
 // today's posts in time order, with what is live, coming up or late
 function postingTodayPanel(posts,title){
   const today=todayISO(),now=Date.now(),list=posts.filter(p=>String(p.date).slice(0,10)===today).sort(byPostTime);
@@ -3858,7 +4029,7 @@ function insertLink(){
 }
 const isFileTransfer=dt=>!!dt&&([...(dt.types||[])].includes("Files")||(dt.files&&dt.files.length>0)||[...(dt.items||[])].some(i=>i.kind==="file"));
 document.addEventListener("paste",e=>{
-  if(e.target.closest?.(".rt-ed"))return;
+  if(e.target.closest?.(".rt-ed")||e.target.id==="ci-paste")return;
   const dt=e.clipboardData;
   if(isFileTransfer(dt)){e.preventDefault();openLinkBox(e.target,"Pasting pictures or screenshots isn't allowed.");return}
   const txt=dt?.getData("text")||"";
@@ -5203,6 +5374,7 @@ document.addEventListener("click",async e=>{
   if(d.billreqsave){const{client,m}=S.drawer||{};b.disabled=true;const {data,error}=await sb.rpc("request_billing",{p_client:client,p_month:m,p_note:$("#br-note")?.value.trim()||null});b.disabled=false;if(error){toast(errMsg(error,"Couldn't send it to Finance"));return}if(data)applyRow("delivery_checks",data);closeDrawer();toast(`${client} sent to Finance to bill`);render();return}
   if(d.billundo){if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Press again to undo";return}const[c,m]=d.billundo.split("|");b.disabled=true;const {data,error}=await sb.rpc("request_billing",{p_client:c,p_month:m,p_note:null,p_undo:true});if(error){b.disabled=false;toast(errMsg(error,"Couldn't undo"));return}if(data)applyRow("delivery_checks",data);toast("Approval withdrawn");render();return}
   if(d.billfor){const[c,m]=d.billfor.split("|");document.querySelectorAll(".cpop").forEach(x=>{if(x.contains(b))x.remove()});closeDrawer();S.tab="bills";render();openBill(null,{client:c,month:m});return}
+  if(d.ciopen){ciOpen();return}
   if(d.addpost){openAddPost(d.addpost==="1"?null:{date:d.addpost});return}
   if(d.addpostsave){saveNewPost(b);return}
   if(d.ptpick){const ti=$("#ap-time");if(ti){ti.value=d.ptpick;ti.dataset.auto="0";apSuggest(false)}return}
