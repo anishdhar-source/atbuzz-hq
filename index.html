@@ -161,9 +161,9 @@ tbody tr.click:hover td{background:var(--sunk)}
 .rt blockquote{margin:.4em 0;padding:.2em .8em;border-left:3px solid var(--line);color:var(--muted)}
 .rt a{color:var(--accent,#0e7a43);text-decoration:underline;word-break:break-all}
 .rt img{display:block;max-width:100%;height:auto;border-radius:10px;margin:.5em 0;border:1px solid var(--line)}
-.brief-card{position:relative;border:1px solid var(--line);border-radius:12px;padding:12px 14px;max-height:240px;overflow:hidden;cursor:pointer;background:var(--surface)}
+.brief-card{position:relative;border:1px solid var(--line);border-radius:12px;padding:12px 14px;max-height:min(65vh,640px);overflow:auto;cursor:pointer;background:var(--surface)}
 .brief-card:hover,.brief-card:focus-visible{border-color:var(--accent,#0e7a43);outline:none}
-.brief-card.long:after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--surface))}
+.brief-card.long:after{display:none;content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--surface))}
 .brief-card .empty{color:var(--muted);font-style:italic}
 .brief-open{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .rt-wrap{border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;min-height:0}
@@ -208,12 +208,13 @@ section.panel>.ou-card{margin:14px}
 .ou-det summary{cursor:pointer;font-size:12.5px;color:var(--muted)}.ou-det ul{margin:6px 0 0 18px;padding:0;font-size:13px;display:grid;gap:3px}
 .ou-miss{display:grid;gap:6px;padding:14px}
 @media (max-width:640px){.ou-grid{grid-template-columns:1fr;padding:10px}}
-.bmodal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:41;width:min(860px,calc(100% - 24px));max-height:calc(100vh - 32px);background:var(--surface);border-radius:18px;display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(4,20,12,.35)}
+.bmodal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:41;width:min(1200px,calc(100% - 24px));height:calc(100vh - 32px);max-height:calc(100vh - 32px);background:var(--surface);border-radius:18px;display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(4,20,12,.35)}
 .bmodal header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:18px 20px 12px;border-bottom:1px solid var(--line)}
 .bmodal .bbody{padding:16px 20px;overflow:auto;flex:1;min-height:0}
 .bmodal .bbody .rt{font-size:15.5px;line-height:1.7}
 .bmodal footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
-.bmodal .rt-ed{min-height:300px}
+.bmodal .rt-ed{min-height:calc(100vh - 260px)}
+.drawer [data-rtwrap="n-brief"] .rt-ed{min-height:320px;max-height:62vh}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,100%);background:var(--surface);z-index:21;display:flex;flex-direction:column;box-shadow:-10px 0 40px rgba(0,0,0,.25);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
 .drawer>header{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
 .drawer>header h2{font-size:20px}
@@ -750,7 +751,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-14j";
+const HQ_BUILD="2026-12-14k";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -4851,6 +4852,17 @@ function refFolderBtn(name,day,why){
   const f=designerFolder(name,day);if(!f)return"";
   return`<a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" title="${esc(why||"")}">📁 ${esc(first(name))} › ${esc(f.label)} ↗</a>`;
 }
+// the brand's standard Drive folders (from Brand links), shown in Add task and inside each task
+const DEPT_FOLDER={"Design":"calendar","Video Editing":"calendar","Social Media":"calendar","SEO":"seo","Performance Marketing":"pm","Production":"shoot","Website":"web","Influencer Marketing":"influencer"};
+const brandFolder=(c,k)=>(S.links||[]).find(l=>l.client===c&&l.kind===k&&l.url);
+const deptFolder=(c,d)=>brandFolder(c,DEPT_FOLDER[d]||"main")||brandFolder(c,"main");
+function brandFolderChips(c,hl){
+  if(!c||c===INTERNAL||!S.clients.some(x=>x.name===c))return"";
+  const extra=(S.links||[]).filter(l=>l.client===c&&l.url&&!String(l.kind).includes(":")&&!LINK_KINDS.some(([k])=>k===l.kind)).map(l=>[l.kind,l.label||kindName(l.kind)]);
+  const have=[...LINK_KINDS.filter(([k])=>brandFolder(c,k)),...extra],miss=LINK_KINDS.filter(([k])=>!brandFolder(c,k));
+  return`<div class="bfolders" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${have.map(([k,n])=>`<a class="btn sm ${k===hl?"primary":""}" href="${esc(brandFolder(c,k).url)}" target="_blank" rel="noopener noreferrer" title="${esc(c)} · ${esc(n)}">${LINK_ICON[k]||"📁"} ${esc(n)} ↗</a>`).join("")}
+  ${miss.length?`<details style="font-size:12px;width:100%"><summary class="muted" style="cursor:pointer">${miss.length} folder${miss.length===1?"":"s"} missing for ${esc(c)}</summary><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${miss.map(([k,n])=>`<span class="chip warn" title="Not linked yet: add it on the Brand links page">${esc(n)}: missing</span>`).join("")}</div><div class="muted" style="margin-top:4px">The brand's AM (or Operations) can add them on the Brand links page.</div></details>`:""}</div>`;
+}
 /* ===== Task brief: rich text, readable view, popup ===== */
 const RT_TAGS=new Set(["B","STRONG","I","EM","U","S","STRIKE","P","BR","DIV","UL","OL","LI","H3","H4","BLOCKQUOTE","A","IMG"]);
 const isRich=v=>/<\/?(p|br|div|b|strong|i|em|u|s|ul|ol|li|a|img|h3|h4|blockquote)\b[^>]*>/i.test(String(v||""));
@@ -5261,6 +5273,7 @@ function openTask(id,opts={}){
       ${briefCard(t)}
       ${isDesk(t)&&t.owner&&designerFolder(t.owner,t.raised)?`<div class="field full" style="flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap"><span class="muted" style="font-size:12.5px">References for this task:</span>${refFolderBtn(t.owner,t.raised,"Upload references here, then paste the Drive link below")}</div>`:""}
       ${full?inp("Reference / brief link (Google Drive)","ref","text","full"):ro("Reference / brief link",t.ref,"full")}
+      ${brandFolderChips(t.client,deptFolder(t.client,t.dept)?.kind)?`<div class="field full"><label>${esc(t.client)} folders</label>${brandFolderChips(t.client,deptFolder(t.client,t.dept)?.kind)}</div>`:""}
       ${full?`<div class="field full"><label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="d-hide" ${t.clientHidden?"checked":""}> Hide this task from the client portal</label></div>`:""}
       ${mode?ta("Remarks","remarks"):ro("Remarks",t.remarks,"full")}
       ${isMgr&&full?ta("Feedback for the owner (asking for changes adds a revision round)","feedback"):t.feedback?ro("Latest feedback",t.feedback,"full"):""}
@@ -5346,18 +5359,23 @@ function openNew(){
     <div class="field"><label for="n-due" id="n-duelabel">Due date</label><input id="n-due" type="date" value="${todayISO()}"></div>
     <div class="field"><label for="n-pri">Priority</label><select id="n-pri">${PRIS.map((x,i)=>`<option ${i===1?"selected":""}>${x}</option>`).join("")}</select></div>
     <div class="field full"><label for="n-brief">Brief</label>${rtEditor("n-brief","",isEmp?"What you are doing and why":"Size, copy on creative, references, what good looks like")}</div>
-    <div class="field full"><label for="n-ref">Reference / Drive link</label><div id="n-refdrive" class="muted" style="font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"></div><input id="n-ref" placeholder="Upload references in the designer's folder for today, then paste the Drive link here"></div>
+    <div class="field full"><label>Brand folders</label><div id="n-bfold" class="muted" style="font-size:12.5px"></div></div>
+    <div class="field full"><label for="n-ref">Reference / Drive link</label><div id="n-refdrive" class="muted" style="font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"></div><input id="n-ref" placeholder="Filled with the brand's folder: put the files there, or paste a more exact Drive link"></div>
   </div>${isEmp?`<div class="notice green">Keep “Who does it” as you for your own work. Pick someone else to hand work to another team, for example SEO asking Website for new pages.</div>`:""}</div>
   <footer><button class="btn" data-close="1">Cancel</button><button class="btn primary" data-create="1">${isEmp?"Add task":"Create task"}</button></footer></aside>`;
   if(!isEmp)suggestOwner();
+  refDriveHint();
   $("#n-title").focus();
 }
 function refDriveHint(){
+  {const cn=$("#n-client")?.value,dp=$("#n-dept")?.value,f=deptFolder(cn,dp),bx=$("#n-bfold"),ref=$("#n-ref");
+   if(bx)bx.innerHTML=brandFolderChips(cn,f?.kind)||`<span>No brand folders (internal work).</span>`;
+   if(ref&&(!ref.value.trim()||ref.dataset.auto===ref.value)){ref.value=f?.url||"";ref.dataset.auto=ref.value}}
   const box=$("#n-refdrive");if(!box)return;const d=$("#n-dept")?.value,c=S.clients.find(x=>x.name===$("#n-client")?.value);
   if(!DESK_DEPTS.includes(d)){box.innerHTML="";return}
   const who=$("#n-owner")?.value||c?.designer||"";
   const btn=who?refFolderBtn(who,todayISO(),"Upload references here"):"";
-  box.innerHTML=btn?`<span>Upload references in today's folder:</span>${btn}${$("#n-owner")?.value?"":`<span>(brand's primary designer)</span>`}`:"";
+  box.innerHTML=btn?`<span>Or the designer's folder for today:</span>${btn}${$("#n-owner")?.value?"":`<span>(brand's primary designer)</span>`}`:"";
 }
 function suggestOwner(){
   const c=S.clients.find(x=>x.name===$("#n-client")?.value),d=$("#n-dept")?.value,h=$("#n-hint");if(!h)return;
