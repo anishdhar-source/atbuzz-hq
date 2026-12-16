@@ -2,7 +2,9 @@
 
 Work OS for At Buzz staff and brands. Moving from Supabase to MongoDB Atlas + Hostinger, like Atraski HQ.
 
-- `index.html`: the app (still served from GitHub Pages and running on Supabase until the switch).
+- `index.html`: the app. GitHub Pages still serves it on Supabase until the switch; the new server serves the same file.
+- `public/hq-client.js`: on the new server it takes the place of the Supabase library, so the app's calls go to this server.
+- `public/setup.html`: the CEO's one-time first password (`/setup`).
 - `server/`: the new Express + MongoDB server. It is never served to browsers.
   - `policies.js`: every access rule from the old database, table by table.
   - `ctx.js`: who is asking (role, brands, team, ...).
@@ -10,6 +12,8 @@ Work OS for At Buzz staff and brands. Moving from Supabase to MongoDB Atlas + Ho
   - `hooks.js`: what the old database triggers did (edit limits, shoot lock, task numbers, auto-assigning designers, history, emails), in the same order.
   - `constraints.js`: unique keys, linked rows deleted together, and the value rules (allowed statuses, https links, no pasted images).
   - `migrate.js`: copies the data from Supabase.
+  - `rpc.js`: the 33 server actions (start/end day, reassign, shoot team, chat, client portal, billing, hand-overs ...).
+  - `live.js`: live updates; each browser gets only the rows its person may read.
   - `auth.js`: sign-in (passwords, sessions, emailed sign-in and reset links, Team & access login controls).
 - `MONGO_TEST_URI=mongodb://127.0.0.1:27017 npm test` runs the checks on a local MongoDB.
 
@@ -32,7 +36,7 @@ Hostinger runs `server.js` (Node 22) from the `mongo` branch. Environment variab
 1. Server, access rules and data copy. **Done.**
 1b. Every database trigger and value rule. **Done.**
 2. Sign-in: setup code for the CEO, passwords, emailed links, Team & access. **Done.**
-3. The app talks to this server instead of Supabase: the 31 server actions (start/end day, reassign, chat, client portal, billing ...) and live updates.
+3. The app on this server: server actions, live updates, the app page and the browser connector. **Done.** (Calendar import, live-post check and the digest/report emails show "moves in the next step" until Phase 4.)
 4. Emails, daily digest, post check, punch sync, Google Calendar.
 5. Final copy, Atraski HQ Billing pointed here, switch the domain, Supabase read-only for 2 weeks.
 

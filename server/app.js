@@ -115,8 +115,8 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
     const refresh = async () => { x = await makeCtx(db, email); fresh = Date.now(); if (!x.me) res.end(); };
     const onChange = ev => { queue = queue.then(async () => {
       try {
-        /* who-sees-what depends on people, brands and brand teams: re-read them when they change, and every minute */
-        if (["people", "clients", "client_team"].includes(ev.table) || Date.now() - fresh > 60e3) await refresh();
+        /* who-sees-what depends on people, brands, brand teams, the tasks you're on and your chats: re-read them when they change, and every minute */
+        if (["people", "clients", "client_team", "tasks", "chat_members"].includes(ev.table) || Date.now() - fresh > 60e3) await refresh();
         const canNew = ev.row && (await allowed(x, ev.table, "read", ev.row)), canOld = ev.old && (await allowed(x, ev.table, "read", ev.old));
         let msg = null;
         if (ev.op === "DELETE") { if (canOld) msg = { eventType: "DELETE", new: {}, old: keys(ev.table, ev.old) }; }
