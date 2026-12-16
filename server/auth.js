@@ -72,6 +72,8 @@ export function makeAuth(db, { setupCode = "", appUrl = "" } = {}) {
       await mailLink(p, "password_reset", await makeLink(email, "reset", HOUR), "Reset your At Buzz HQ password", "Open the link within an hour to choose a new password. If you didn't ask for it, ignore this email.");
     },
     async redeemSignIn(t) { const email = await useLink(String(t), "signin"); if (!(await active(email))) no("This login is closed."); return api.open(email); },
+    /* Which login a reset / invite link is for, without using it up (the page shows "Choose a password for ..."). */
+    async peekReset(t) { const l = await links.findOne({ _id: sha(String(t)), kind: "reset", expires: { $gt: new Date() } }); if (!l) no("This link has expired or was already used. Ask for a new one."); return l.email; },
     async redeemReset(t, password) { checkPw(password); const email = await useLink(String(t), "reset"); if (!(await active(email))) no("This login is closed."); await setPassword(email, password); return api.open(email); },
     async changeOwn(email, password) { await setPassword(email, password); return api.open(email); },
 

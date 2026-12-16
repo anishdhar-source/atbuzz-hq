@@ -8,6 +8,9 @@ import { copyFromSupabase } from "./migrate.js";
 import { prepare } from "./constraints.js";
 import { makeAuth } from "./auth.js";
 import { RPC } from "./rpc.js";
+import { bus } from "./live.js";
+import { allowed } from "./policies.js";
+import { PK } from "./rest.js";
 
 const COOKIE = "hq_session";
 const readCookie = req => { const m = String(req.headers.cookie || "").match(/(?:^|;\s*)hq_session=([0-9a-f]{64})/); return m ? m[1] : null; };
@@ -70,6 +73,7 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
   route("/send-link", async (req, res, db, b) => { await auth.sendSignInLink(req.ip, b.email); res.json({ ok: true }); });
   route("/forgot", async (req, res, db, b) => { await auth.sendReset(req.ip, b.email); res.json({ ok: true }); });
   route("/use-link", async (req, res, db, b) => begin(req, res, await auth.redeemSignIn(b.token)));
+  route("/link-who", async (req, res, db, b) => res.json({ email: await auth.peekReset(b.token) }));
   route("/reset", async (req, res, db, b) => begin(req, res, await auth.redeemReset(b.token, b.password)));
   route("/password", async (req, res, db, b) => { const x = await signedIn(req, db); await auth.close(readCookie(req)); begin(req, res, await auth.changeOwn(x.email, b.password)); });
   route("/setup", async (req, res, db, b) => begin(req, res, await auth.setup(req.ip, b.code, b.password)));
@@ -85,6 +89,36 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
       const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
       res.json({ data: (await fn(x, body)) ?? null, error: null });
     } catch (e) { send(res, e); }
+  });
+
+  /* Live updates: a stream of the rows this person may read, as they change (Server-Sent Events). */
+  const strip = r => { const o = {}; for (const k in r) if (k !== "_id") o[k] = r[k]; return o; };
+  const keys = (t, r) => Object.fromEntries(PK[t].map(k => [k, r[k]]));
+  api.get("/live", async (req, res) => {
+    let db, x;
+    try { db = await connect(); const email = await who(req, db); if (!email) return res.status(401).json({ error: { message: "Sign in first", code: "AUTH" } }); x = await makeCtx(db, email); }
+    catch (e) { return send(res, e); }
+    res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no", Connection: "keep-alive" });
+    res.flushHeaders?.();
+    res.write("retry: 5000\n\n");
+    const email = x.email;
+    let fresh = Date.now(), queue = Promise.resolve();
+    const refresh = async () => { x = await makeCtx(db, email); fresh = Date.now(); if (!x.me) res.end(); };
+    const onChange = ev => { queue = queue.then(async () => {
+      try {
+        /* who-sees-what depends on people, brands and brand teams: re-read them when they change, and every minute */
+        if (["people", "clients", "client_team"].includes(ev.table) || Date.now() - fresh > 60e3) await refresh();
+        const canNew = ev.row && (await allowed(x, ev.table, "read", ev.row)), canOld = ev.old && (await allowed(x, ev.table, "read", ev.old));
+        let msg = null;
+        if (ev.op === "DELETE") { if (canOld) msg = { eventType: "DELETE", new: {}, old: keys(ev.table, ev.old) }; }
+        else if (canNew) msg = { eventType: ev.op, new: strip(ev.row), old: ev.old ? keys(ev.table, ev.old) : {} };
+        else if (canOld) msg = { eventType: "DELETE", new: {}, old: keys(ev.table, ev.old) };
+        if (msg) res.write(`data: ${JSON.stringify({ table: ev.table, schema: "public", ...msg })}\n\n`);
+      } catch (e) { console.error(new Date().toISOString(), "live", e.message); }
+    }); };
+    bus.on("change", onChange);
+    const ping = setInterval(() => res.write(": ping\n\n"), 25000);
+    req.on("close", () => { bus.off("change", onChange); clearInterval(ping); });
   });
 
   api.get("/health", async (req, res) => {

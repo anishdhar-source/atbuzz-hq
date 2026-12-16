@@ -3,6 +3,7 @@
    and applies the access rules in policies.js to every row, with Postgres meaning for nulls and filters. */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { announce } from "./live.js";
 import { allowed } from "./policies.js";
 import { HOOKS } from "./hooks.js";
 
@@ -140,6 +141,7 @@ async function insertOne(x, table, given) {
   row._id = keyOf(table, row);
   try { await x.db.collection(table).insertOne(row); } catch (e) { dup(table, e); }
   await HOOKS.after(x, table, "insert", row, null);
+  announce(table, "INSERT", row, null);
   return row;
 }
 async function updateOne(x, table, old, patch) {
@@ -154,6 +156,7 @@ async function updateOne(x, table, old, patch) {
     else await col.replaceOne({ _id: old._id }, row);
   } catch (e) { dup(table, e); }
   await HOOKS.after(x, table, "update", row, old);
+  announce(table, "UPDATE", row, old);
   return row;
 }
 /* Rows a change may touch: visible to this person AND allowed by the update / delete rule. Others are skipped silently, as in Postgres. */
@@ -207,6 +210,7 @@ export async function runQuery(x, q) {
         await x.db.collection(table).deleteOne({ _id: r._id });
         for (const [child, col, key] of CASCADE[table] || []) await x.db.collection(child).deleteMany({ [col]: r[key] });
         await HOOKS.after(x, table, "delete", null, r);
+        announce(table, "DELETE", null, r);
       }
       break;
     }
