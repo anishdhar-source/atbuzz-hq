@@ -751,7 +751,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-16g";
+const HQ_BUILD="2026-12-16h";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -899,8 +899,30 @@ function shootPanel(t){
     <div class="field full" style="flex-direction:row;justify-content:flex-end"><button class="btn primary" data-shootdeliver="${esc(t._id)}">Deliver: raw files handed over</button></div></div>`:"";
   const team=`<div class="field full" style="margin-top:10px"><label>On this shoot</label><div class="ro">${esc([t.owner||"—",...(t.helpers||[])].join(", "))}</div></div>`;
   const cmt=`<div class="section-title">Comments</div><div id="scBox" class="muted" style="font-size:13px">Loading…</div>${S.canWrite&&!S.isClient&&!isDummy(t)?`<div class="form" style="margin-top:8px"><div class="field full"><label for="sc-body">Add a comment or review</label><textarea id="sc-body" maxlength="2000" style="min-height:60px" placeholder="Everyone at Atraski can see comments. They can't be edited or deleted."></textarea></div><div class="field full" style="flex-direction:row;justify-content:flex-end"><button class="btn" data-scadd="${esc(t.id)}">Post comment</button></div></div>`:""}`;
-  return`<div class="section-title">Shoot request</div>${team}${info}${status}${acts}${cmt}`;
+  const spend=canSeeShootCost()&&!isDummy(t)?`<div class="section-title">🔒 Shoot spend <span class="muted" style="font-weight:400;font-size:12px">· only CEO, Finance and Operations Manager</span></div><div id="spBox" class="muted" style="font-size:13px">Loading…</div>`:"";
+  return`<div class="section-title">Shoot request</div>${team}${info}${status}${acts}${spend}${cmt}`;
 }
+// Shoot spend: only the CEO, Finance and the Operations Manager see it; the CEO and the Operations Manager enter it (database-enforced).
+const SPEND_K=[["models","Models"],["location","Location"],["props","Props"],["travel","Travel"],["other","Other"]];
+const canSeeShootCost=()=>!S.isClient&&S.me===S.realMe&&canSeeBills();
+const canEditShootCost=()=>S.canWrite&&S.me===S.realMe&&(role()==="ceo"||isOpsMgr(S.me));
+const spendTotal=r=>r?SPEND_K.reduce((a,[k])=>a+(+r[k]||0),0):0;
+async function loadShootCosts(force){
+  if(!canSeeShootCost())return;if(S.shootCostsLoaded&&!force)return;
+  const {data,error}=await sb.from("shoot_costs").select("*");
+  S.shootCosts={};S.shootCostsLoaded=true;if(error)return;(data||[]).forEach(r=>S.shootCosts[r.task_id]=r);S.shootCostsLoaded=true;
+}
+function spendHtml(t){
+  const r=(S.shootCosts||{})[t.id],ed=canEditShootCost()&&!isDummy(t);
+  if(!ed){if(!r)return`<p class="muted" style="margin:0;font-size:13px">No spend entered yet. The Operations Manager adds it.</p>`;
+    return`<div class="form">${SPEND_K.map(([k,l])=>`<div class="field"><label>${l}</label><div class="ro">${inr(+r[k]||0)}</div></div>`).join("")}<div class="field"><label>Total</label><div class="ro"><b>${inr(spendTotal(r))}</b></div></div>${r.note?`<div class="field full"><label>Note</label><div class="ro" style="white-space:pre-wrap">${esc(r.note)}</div></div>`:""}${r.receipt?`<div class="field full"><label>Receipts</label>${linkOut(r.receipt,"Open")}</div>`:""}</div><p class="muted" style="font-size:12px;margin:6px 0 0">Entered by ${esc(r.updated_by||"—")} · ${esc(histWhen(r.updated_at))}</p>`}
+  return`<div class="form">${SPEND_K.map(([k,l])=>`<div class="field"><label for="sp-${k}">${l} (₹)</label><input id="sp-${k}" class="sp-in" type="number" min="0" step="100" value="${r&&+r[k]?+r[k]:""}" placeholder="0"></div>`).join("")}
+   <div class="field"><label>Total</label><div class="ro"><b id="sp-total">${inr(spendTotal(r))}</b></div></div>
+   <div class="field full"><label for="sp-note">Note</label><input id="sp-note" maxlength="1000" value="${esc(r?.note||"")}" placeholder="e.g. 2 models × ₹4,000, studio half day"></div>
+   <div class="field full"><label for="sp-receipt">Receipts / bills (Drive link, optional)</label><input id="sp-receipt" type="url" value="${esc(r?.receipt||"")}" placeholder="https://drive.google.com/…"></div>
+   <div class="field full" style="flex-direction:row;justify-content:space-between;align-items:center"><span class="muted" style="font-size:12px">${r?`Last saved by ${esc(r.updated_by||"—")} · ${esc(histWhen(r.updated_at))}`:"Not saved yet"}</span><button class="btn primary" data-spsave="${esc(t.id)}">Save spend</button></div></div>`;
+}
+async function fillSpend(t){await loadShootCosts();const box=$("#spBox");if(box)box.innerHTML=spendHtml(t)}
 async function loadShootComments(id){
   const {data,error}=await sb.from("shoot_comments").select("*").eq("task_id",id).order("at");
   const box=$("#scBox");if(!box)return;
@@ -2079,6 +2101,13 @@ function vMyTeam(){
 }
 
 /* ===== Shoot plan (Production) ===== */
+function shootSpendPanel(m,shoots){
+  const seeSp=canSeeShootCost();if(seeSp&&!S.shootCostsLoaded&&!S.shootCostsReq){S.shootCostsReq=1;loadShootCosts().then(()=>{if(!document.querySelector("#drawerHost .drawer"))render()})}
+  const spRows=seeSp?shoots.filter(t=>String(t.due||"").slice(0,7)===m).sort((a,b)=>(a.due||"").localeCompare(b.due||"")):[];
+  const spCell=t=>{const r=(S.shootCosts||{})[t.id];return r?`<td class="num">${inr(spendTotal(r))}</td><td class="muted" style="font-size:12px">${esc(SPEND_K.filter(([k])=>+r[k]).map(([k,l])=>l+" "+inr(+r[k])).join(" · ")||"—")}</td>`:`<td class="num muted">Not entered</td><td></td>`};
+  const spPanel=seeSp?`<section class="panel"><header><h2>🔒 Shoot spend · ${esc(monthName(m))}</h2><span class="muted">${S.shootCostsLoaded?`${inr(spRows.reduce((a,t)=>a+spendTotal((S.shootCosts||{})[t.id]),0))} across ${spRows.filter(t=>(S.shootCosts||{})[t.id]).length} of ${spRows.length} shoots · `:""}Only the CEO, Finance and the Operations Manager see this. ${canEditShootCost()?"Open a shoot to enter its spend.":"The Operations Manager enters it."}</span></header>${spRows.length?`<div class="scroll"><table><thead><tr><th>Shoot date</th><th>Client</th><th>Shoot</th><th class="num">Spend</th><th>Breakdown</th></tr></thead><tbody>${spRows.map(t=>`<tr class="click" data-task="${esc(t._id)}"><td class="num">${fmtD(t.due)}</td><td>${esc(t.client)}</td><td>${esc(t.title)}</td>${S.shootCostsLoaded?spCell(t):`<td class="num muted">…</td><td></td>`}</tr>`).join("")}</tbody></table></div>`:`<div class="empty">No shoots this month.</div>`}</section>`:"";
+  return spPanel;
+}
 function vShoots(){
   const tree=reportsTree(S.me);
   const shoots=S.tasks.filter(t=>t.dept==="Production"||t.type==="Shoot");
@@ -2092,11 +2121,12 @@ function vShoots(){
   const cls=t=>({"Done":"ok","Blocked":"bad","In progress":"info","Internal review":"warn","Client approval":"info"}[t.status]||"");
   const upcoming=shoots.filter(t=>isOpen(t)).sort((a,b)=>(a.due||"9").localeCompare(b.due||"9"));
   const next7=upcoming.filter(t=>t.due&&t.due>=today&&t.due<=addDays(today,7)).length;
+  const spPanel=shootSpendPanel(m,shoots);
   return`<div class="head"><div><div class="eyebrow">${esc(person(S.me)?.position||"Production")}</div><h1>Shoot plan</h1><p>${upcoming.length} shoots coming up · ${next7} in the next 7 days${tree.size>1?" · includes your team's shoots":""}</p></div>
   <div class="filters"><label for="s-month" class="muted">Month</label><select id="s-month">${months.map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select>${role()!=="employee"||isProduction(S.me)?addBtn("Plan a shoot"):""}</div></div>
   <div class="legend"><span><i style="background:var(--idle)"></i>Planned</span><span><i style="background:var(--pink)"></i>In progress</span><span><i style="background:var(--bad)"></i>Blocked</span><span><i style="background:var(--ok)"></i>Done</span></div>
   <div class="calendar">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="dh">${d}</div>`).join("")}${days.map(d=>{const k=iso(d),ts=shoots.filter(t=>t.due===k);return`<div class="d ${d.getMonth()!==mo-1?"out":""} ${k===today?"today":""}"><span class="dn">${d.getDate()}</span>${ts.map(t=>`<button class="pp ${cls(t)}" data-task="${esc(t._id)}" title="${esc(t.client+" · "+t.title)}">${esc(t.client)}: ${esc(t.title)}</button>`).join("")}</div>`}).join("")}</div>
-  <section class="panel"><header><h2>Upcoming shoots</h2><span class="muted">Account Managers raise shoots and Production delivers them. Anyone can open a shoot to see it and add a comment.</span></header>${upcoming.length?`<div class="scroll"><table><thead><tr><th>Shoot date</th><th>Client</th><th>Shoot</th><th>Brief</th><th>Who</th><th>Status</th><th>Flag</th></tr></thead><tbody>${upcoming.map(t=>`<tr class="click" data-task="${esc(t._id)}"><td class="num">${fmtD(t.due)}</td><td>${esc(t.client)}</td><td style="min-width:180px"><b style="font-weight:600">${esc(t.title)}</b>${t.remarks?`<div class="muted" style="font-size:12px">${esc(t.remarks)}</div>`:""}</td><td class="muted" style="min-width:200px">${esc(t.shoot?[t.shoot.kind,t.shoot.location,t.shoot.deliverables].filter(Boolean).join(" · "):String(t.brief||"").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").trim().slice(0,200))}</td><td>${esc([t.owner||"—",...(t.helpers||[])].join(", "))}<div class="muted" style="font-size:12px">by ${esc(t.raisedBy||"—")}</div></td><td>${statusChip(t.status)}${shootBadge(t)}</td><td>${flagChip(t)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No shoots planned yet. Press Plan a shoot to add one.</div>`}</section>`;
+  <section class="panel"><header><h2>Upcoming shoots</h2><span class="muted">Account Managers raise shoots and Production delivers them. Anyone can open a shoot to see it and add a comment.</span></header>${upcoming.length?`<div class="scroll"><table><thead><tr><th>Shoot date</th><th>Client</th><th>Shoot</th><th>Brief</th><th>Who</th><th>Status</th><th>Flag</th></tr></thead><tbody>${upcoming.map(t=>`<tr class="click" data-task="${esc(t._id)}"><td class="num">${fmtD(t.due)}</td><td>${esc(t.client)}</td><td style="min-width:180px"><b style="font-weight:600">${esc(t.title)}</b>${t.remarks?`<div class="muted" style="font-size:12px">${esc(t.remarks)}</div>`:""}</td><td class="muted" style="min-width:200px">${esc(t.shoot?[t.shoot.kind,t.shoot.location,t.shoot.deliverables].filter(Boolean).join(" · "):String(t.brief||"").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").trim().slice(0,200))}</td><td>${esc([t.owner||"—",...(t.helpers||[])].join(", "))}<div class="muted" style="font-size:12px">by ${esc(t.raisedBy||"—")}</div></td><td>${statusChip(t.status)}${shootBadge(t)}</td><td>${flagChip(t)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No shoots planned yet. Press Plan a shoot to add one.</div>`}</section>${spPanel}`;
 }
 
 /* ===== Design desk (coordinator allocates design work, daily and for the month) ===== */
@@ -3023,6 +3053,7 @@ function vMou(){
 }
 document.addEventListener("change",e=>{const t=e.target;if(t.id==="mou-month"){S.mouMonth=t.value;renderView();return}if(t.dataset?.mouf){S.mouF={...(S.mouF||{}),[t.dataset.mouf]:t.value};renderView()}});
 document.addEventListener("input",e=>{if(["bl-amount","bl-paidAmount","bl-tds"].includes(e.target.id))billForm()});
+document.addEventListener("input",e=>{if(!e.target.classList?.contains("sp-in"))return;const el=$("#sp-total");if(el)el.textContent=inr(SPEND_K.reduce((a,[k])=>a+(+$("#sp-"+k)?.value||0),0))});
 document.addEventListener("input",e=>{if(e.target.id!=="mou-q")return;S.mouF={...(S.mouF||{}),q:e.target.value};const pos=e.target.selectionStart;renderView();const n=$("#mou-q");if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}});
 // portal: the brand sees its own MOU deliverables and progress this month (and the MOU file if the CEO allows it)
 function portalMouPanel(P){
@@ -4303,7 +4334,8 @@ function vBills(){
   <section class="panel"><header><h2>Bills</h2><span class="muted">${list.length} · Outstanding = bill − paid − TDS</span></header>${list.length?`<div class="scroll"><table><thead><tr><th>Client</th><th>Month</th><th>PI no.</th><th class="num">Amount</th><th class="num">Paid</th><th class="num">TDS</th><th class="num">Outstanding</th><th>PI</th><th>Status</th><th>Paid on</th><th>Tax invoice</th><th></th></tr></thead><tbody>${list.map(b=>`<tr><td><b style="font-weight:600">${esc(b.client)}</b>${mouChip(b.client)}${b.notes?`<div class="muted" style="font-size:12px">${esc(b.notes)}</div>`:""}</td><td>${esc(monthName(b.month))}</td><td class="mono">${esc(b.piNo||"—")}</td><td class="num">${inr(b.amount)}</td><td class="num">${billPaid(b)?inr(billPaid(b)):"—"}</td><td class="num">${billTds(b)?inr(billTds(b)):"—"}</td><td class="num" ${billDue(b)?'style="color:var(--bad);font-weight:600"':""}>${billDue(b)?inr(billDue(b)):"—"}</td><td>${linkOut(b.piLink,"PI")}</td><td>${chip(b)}</td><td class="num">${b.paidOn?fmtD(b.paidOn):"—"}${b.paidOn2?`<div class="muted" style="font-size:12px">2nd: ${fmtD(b.paidOn2)}</div>`:""}</td><td>${b.invoiceLink?linkOut(b.invoiceLink,b.invoiceNo||"Invoice"):esc(b.invoiceNo||"—")}</td><td style="white-space:nowrap">${can?`${b.status!=="Paid"?`<button class="btn sm primary" data-bill="${esc(b._id)}" data-billpay="1">Record payment</button> `:""}<button class="btn sm" data-bill="${esc(b._id)}">Edit</button>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No bills here yet.${can?" Press Add PI.":""}</div>`}</section>
   ${clientsNoBill.length&&can?`<section class="panel"><header><h2>No PI yet for ${esc(monthName(m))}</h2></header><div class="body filters">${clientsNoBill.map(c=>`<button class="btn sm" data-newbill="1" data-billclient="${esc(c.name)}">${esc(c.name)}</button>`).join("")}</div></section>`:""}
   ${m==="all"?"":`<section class="panel"><header><h2>Active clients in ${esc(monthName(m))}</h2><span class="muted">${active.length}${can?" · Remove stops a client from showing from this month on. Past bills stay.":""}</span></header><div class="body" style="display:flex;gap:6px;flex-wrap:wrap">${active.map(c=>`<span class="chip" style="display:inline-flex;gap:6px;align-items:center">${esc(c.name)}${can?`<button class="btn sm ghost" style="padding:0 4px" data-billstop="${esc(c.name)}" title="Remove ${esc(c.name)} from ${esc(monthName(m))} on" aria-label="Remove ${esc(c.name)}">✕</button>`:""}</span>`).join("")||`<span class="muted">No active clients this month.</span>`}</div>
-    ${stopped.length?`<div class="body muted" style="font-size:12.5px;padding-top:0">Removed earlier: ${stopped.map(c=>`${esc(c.name)} (last billed ${esc(monthName(c.billingUntil))})${can?` <button class="btn sm ghost" data-billrestart="${esc(c.name)}">Add back</button>`:""}`).join(" · ")}</div>`:""}</section>`}`;
+    ${stopped.length?`<div class="body muted" style="font-size:12.5px;padding-top:0">Removed earlier: ${stopped.map(c=>`${esc(c.name)} (last billed ${esc(monthName(c.billingUntil))})${can?` <button class="btn sm ghost" data-billrestart="${esc(c.name)}">Add back</button>`:""}`).join(" · ")}</div>`:""}</section>`}
+  ${m==="all"?"":shootSpendPanel(m,S.tasks.filter(t=>t.dept==="Production"||t.type==="Shoot"))}`;
 }
 function openBillClient(){
   const m=S.billMonth&&S.billMonth!=="all"?S.billMonth:todayISO().slice(0,7);
@@ -5461,7 +5493,7 @@ function openTask(id,opts={}){
   if(opts.block&&$("#d-status")&&[...$("#d-status").options].some(o=>o.value==="Blocked"))$("#d-status").value="Blocked";
   (focusEl||$(".drawer .btn.ghost")).focus();
   document.querySelectorAll(".drawer .brief-card").forEach(markLong);
-  if(isShootTask(t)&&!isDummy(t)&&!S.isClient)loadShootComments(t.id);
+  if(isShootTask(t)&&!isDummy(t)&&!S.isClient){loadShootComments(t.id);if(canSeeShootCost())fillSpend(t)}
 }
 function approvalMsgs(p){
   const when=fmtD(p.date)+(p.postTime?` at ${t12(p.postTime)}`:""),what=[p.platform,p.format].filter(Boolean).join(" "),cap=String(p.caption||"").trim().slice(0,140);
@@ -5937,6 +5969,12 @@ document.addEventListener("click",async e=>{
     return;
   }
   if(d.dfclear){S.doneF={};render();return}
+  if(d.spsave){if(blockedWrite()||!canEditShootCost())return;
+    const row={task_id:d.spsave};for(const [k,l] of SPEND_K){const v=$("#sp-"+k).value.trim();if(v!==""&&!(+v>=0)){toast(l+": enter a number");$("#sp-"+k).focus();return}row[k]=v===""?0:Math.round(+v*100)/100}
+    row.note=$("#sp-note").value.trim()||null;const rc=$("#sp-receipt").value.trim();if(rc&&!/^https:\/\//i.test(rc)){toast("Receipts must be a https:// Drive link");$("#sp-receipt").focus();return}row.receipt=rc||null;
+    b.disabled=true;const {data,error}=await sb.from("shoot_costs").upsert(row,{onConflict:"task_id"}).select("*");b.disabled=false;
+    if(error||!data?.length){toast(errMsg(error,"Only the CEO and the Operations Manager can enter shoot spend."));return}
+    (S.shootCosts||(S.shootCosts={}))[d.spsave]=data[0];toast("Spend saved: "+inr(spendTotal(data[0])));const t=S.tasks.find(x=>x.id===d.spsave);if(t&&$("#spBox"))$("#spBox").innerHTML=spendHtml(t);return}
   if(d.scadd){if(blockedWrite())return;const body=($("#sc-body")?.value||"").trim();if(!body){toast("Type your comment");$("#sc-body")?.focus();return}if(hasMedia(body)){openLinkBox(null,"Pictures and videos can't be saved in HQ.");return}
     b.disabled=true;const {error}=await sb.from("shoot_comments").insert({task_id:d.scadd,body,by_name:S.me});b.disabled=false;
     if(error){toast(errMsg(error,"Couldn't post the comment"));return}$("#sc-body").value="";toast("Comment posted");loadShootComments(d.scadd);return}
