@@ -751,7 +751,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-16e";
+const HQ_BUILD="2026-12-16f";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -2659,6 +2659,8 @@ const hoursOf=w=>{const e=w?.lastSeenAt||w?.endAt;return w?.startAt&&e?Math.max(
 const lastActive=w=>{if(!w?.lastSeenAt)return"—";const mins=(Date.now()-new Date(w.lastSeenAt))/60e3;return mins<10?`<span class="chip ok">Active now</span>`:istTime(w.lastSeenAt,w.person)};
 const activeHours=w=>w?.firstSeenAt&&w?.lastSeenAt?((new Date(w.lastSeenAt)-new Date(w.firstSeenAt))/3600e3).toFixed(1)+" h":"—";
 const myDay=()=>S.workdays.find(w=>w.person===S.realMe&&w.day===localToday(S.realMe));
+// The CEO and Finance don't punch in here. Finance works and starts the day in Atraski HQ; this login is for viewing (heartbeat() in the database follows the same rule).
+const NO_PUNCH_FROM="2026-12-16",noPunch=n=>["ceo","finance"].includes(person(n)?.role);
 const usesDay=()=>!!S.realMe&&!S.isClient&&person(S.realMe)?.role!=="client";
 /* ===== Moodboard per brand per month (stored with the brand's links) ===== */
 const mbKind=m=>"moodboard:"+m;
@@ -3921,7 +3923,7 @@ function checkinsOf(w){
 }
 const checkinChip=w=>{const c=checkinsOf(w);if(!c)return"—";if(!c.exp&&!c.done)return`<span class="muted">not due yet</span>`;return`<span class="chip ${c.missed===0?"ok":c.missed===1?"warn":"bad"}">${c.done} / ${c.exp}</span>`};
 let ciSnooze=0,ciTimer=null;
-const needsCheckin=()=>usesDay()&&S.me===S.realMe&&S.canWrite&&person(S.realMe)?.role!=="ceo"&&!!checkinHours();
+const needsCheckin=()=>usesDay()&&S.me===S.realMe&&S.canWrite&&!noPunch(S.realMe)&&!!checkinHours();
 function nextCheckinAt(){const w=myDay();if(!needsCheckin()||!w?.startAt)return null;const u=updatesOf(S.realMe,w.day);return new Date(u.length?u[u.length-1].at:w.startAt).getTime()+checkinHours()*3600e3}
 const checkinDue=()=>{const n=nextCheckinAt();return n!=null&&Date.now()>=n};
 function maybeCheckin(){
@@ -3959,10 +3961,11 @@ async function submitWorkUpdate(btn){
 // Month discipline numbers for one person (Mon–Sat working days so far, minus leave)
 function dayStats(n,m){
   const t=todayISO(),first=[m+"-01",TRACK_FROM].sort().pop(),last=addDays(addDays(m+"-01",32).slice(0,7)+"-01",-1),to=last<t?last:t;
-  let work=0;for(let d=first;d<=to;d=addDays(d,1)){if(new Date(d+"T00:00:00").getDay()===0)continue;if(S.leaves.some(l=>l.person===n&&l.fromDate<=d&&l.toDate>=d))continue;work++}
-  const ds=S.workdays.filter(w=>w.person===n&&String(w.day).slice(0,7)===m&&w.startAt);
+  const fin=person(n)?.role==="finance";
+  let work=0;for(let d=first;d<=to;d=addDays(d,1)){if(fin&&d>=NO_PUNCH_FROM)break;if(new Date(d+"T00:00:00").getDay()===0)continue;if(S.leaves.some(l=>l.person===n&&l.fromDate<=d&&l.toDate>=d))continue;work++}
+  const ds=S.workdays.filter(w=>w.person===n&&String(w.day).slice(0,7)===m&&w.startAt&&!(fin&&String(w.day)>=NO_PUNCH_FROM));
   // on time: the official punch from Atraski People when there is one, otherwise the first HQ login
-  const offs=(S.official||[]).filter(o=>o.person===n&&String(o.day).slice(0,7)===m&&o.firstIn),offDays=new Set(offs.map(o=>String(o.day).slice(0,10)));
+  const offs=(S.official||[]).filter(o=>o.person===n&&String(o.day).slice(0,7)===m&&o.firstIn&&!(fin&&String(o.day)>=NO_PUNCH_FROM)),offDays=new Set(offs.map(o=>String(o.day).slice(0,10)));
   const onTime=offs.filter(o=>!offLate(o)).length+ds.filter(w=>!offDays.has(String(w.day).slice(0,10))&&!isLate(w)).length,updates=ds.filter(w=>w.summary).length,hrs=ds.map(hoursOf).filter(x=>x!=null);
   const pct=(a,b)=>b?Math.round(a/b*100):null;
   const punctuality=pct(onTime,work),dayupdates=pct(updates,work);
@@ -3975,8 +3978,7 @@ function renderDayBox(){
   const box=$("#dayBox");if(!box)return;
   if(S.authView!=="app"||!usesDay()||!S.live){box.innerHTML="";return}
   const w=myDay(),me=S.realMe;
-  const ceo=person(me)?.role==="ceo";
-  const btn=ceo||!w?.startAt?"":`<span class="muted dbl" style="font-size:12px">In since ${istTime(w.startAt,w.person)}</span>`;
+  const btn=noPunch(me)||!w?.startAt?"":`<span class="muted dbl" style="font-size:12px">In since ${istTime(w.startAt,w.person)}</span>`;
   const due=needsCheckin()&&w?.startAt&&checkinDue();
   const cib=needsCheckin()&&w?.startAt&&S.canWrite?`<button class="btn sm ${due?"primary":"ghost"}" data-workupdate="1" title="Work check-in every ${checkinHours()===1?"hour":"2 hours"}">${due?"⏱️ Update due":"✅ Update work"}</button>`:"";
   box.innerHTML=cib+`<button class="btn sm ghost" data-presence="1" aria-label="My status" style="display:inline-flex;gap:6px;align-items:center">${dot(me,10)}<span class="dbl">${esc(PRESENCE[presenceOf(me)][0])}</span></button>${S.canWrite?btn:""}`;
@@ -3992,7 +3994,7 @@ async function heartbeat(){
   lastBeat=Date.now();
   const {error}=await sb.rpc("heartbeat");if(error){console.warn("heartbeat",error);return}
   (S.pings=S.pings||{})[S.realMe]=new Date().toISOString();
-  if(person(S.realMe)?.role!=="ceo"){const {data}=await sb.from("workdays").select("*").eq("id",S.realMe+"|"+localToday(S.realMe));if(data?.[0])applyRow("workdays",data[0])}
+  if(!noPunch(S.realMe)){const {data}=await sb.from("workdays").select("*").eq("id",S.realMe+"|"+localToday(S.realMe));if(data?.[0])applyRow("workdays",data[0])}
   renderDayBox();
 }
 // The first login of the day is the punch-in; a short pop-up confirms the time.
@@ -4004,7 +4006,7 @@ async function maybeNudgeDay(){
   clearInterval(pingTimer);pingTimer=setInterval(()=>{if(!document.hidden)loadPings()},2*60e3);
   setTimeout(remindersPopup,2500);clearInterval(remindTimer);remindTimer=setInterval(()=>{if(!document.hidden)remindersPopup()},30*60e3);
   clearInterval(calTimer);calTimer=setInterval(()=>{if(document.hidden)return;calReminders();postReminders();if(["calendar","today"].includes(S.tab)&&!S.drawer)renderView();if(Date.now()-calLoadedAt>5*60e3)loadCal().then(()=>{if(S.tab==="schedule"&&!S.drawer)renderView()})},60e3);setTimeout(()=>{calReminders();postReminders()},4000);
-  if(person(S.realMe)?.role==="ceo")return;
+  if(noPunch(S.realMe))return;
   clearInterval(ciTimer);ciTimer=setInterval(()=>{if(!document.hidden){renderDayBox();maybeCheckin()}},60e3);
   const w=myDay(),key="abhq.checkin."+(S.session?.user?.email||"")+"."+todayISO();
   if(w?.startAt&&!w.endAt&&!store(key)&&!S.drawer){store(key,"1");openCheckin(w)}
@@ -4082,7 +4084,7 @@ const stillActive=w=>!!w?.lastSeenAt&&Date.now()-new Date(w.lastSeenAt)<10*60e3;
 function vAttendance(){
   const t=todayISO(),mode=S.attMode||"today",m=S.attMonth||t.slice(0,7);
   const offices=[...new Set(S.team.map(p=>p.office).filter(Boolean))].sort();
-  let ppl=attendancePeople().filter(p=>!S.attOffice||p.office===S.attOffice).sort((a,b)=>(a.dept||"").localeCompare(b.dept||"")||a.name.localeCompare(b.name));
+  let ppl=attendancePeople().filter(p=>(p.role!=="finance"||(mode==="month"&&m<=NO_PUNCH_FROM.slice(0,7)))&&!S.attOffice||p.office===S.attOffice).sort((a,b)=>(a.dept||"").localeCompare(b.dept||"")||a.name.localeCompare(b.name));
   const head=`<div class="head"><div><div class="eyebrow">Official punch from Atraski People · working time inside HQ</div><h1>Active hours</h1><p>The official punch-in and punch-out come from Atraski People (synced at 9:15 AM and 7:45 PM). Next to it, HQ shows working time inside HQ. This page shows when each person first logged in to HQ each day and when they were last active in it (checked every 5 minutes while HQ is in use), so you can see real working time in the tool. Times follow each person's own time zone; "late login" means after their office's day start.</p></div>
   <div class="filters"><div class="seg" role="group" aria-label="View"><button data-attmode="today" aria-pressed="${mode==="today"}">Today</button><button data-attmode="month" aria-pressed="${mode==="month"}">Month</button></div>
   ${mode==="month"?`<select id="att-month" aria-label="Month">${[addDays(t.slice(0,7)+"-01",-1).slice(0,7),t.slice(0,7)].map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select>`:""}
