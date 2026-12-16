@@ -42,6 +42,7 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
   const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
   const page = (file, type) => (req, res) => res.set("Cache-Control", "no-cache").type(type).sendFile(path.join(ROOT, file));
   app.get(["/", "/index.html"], page("index.html", "html"));
+  app.get("/setup", page("public/setup.html", "html"));
   app.get("/vendor/supabase.js", page("public/hq-client.js", "js"));
   app.get("/config.js", (req, res) => res.set("Cache-Control", "no-cache").type("js").send('window.ABHQ_CONFIG={supabaseUrl:"same-site",supabaseAnonKey:"signed-in-by-cookie",server:true};'));
   app.use("/brand", express.static(path.join(ROOT, "brand"), { maxAge: "7d", index: false }));

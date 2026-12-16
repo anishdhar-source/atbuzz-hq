@@ -28,6 +28,8 @@ const canManageClient = async (x, c) => x.admin || (x.role === "manager" && (awa
 const canApproveDelivery = x => x.role === "ceo" || (x.role === "ops" && !["Founder's Office", "Tech"].includes(x.dept ?? ""));
 const canEditShoot = x => x.role === "ceo" || x.opsManager || (x.dept ?? "") === "Production";
 const canManageShoot = async (x, k) => !!x.name && (canEditShoot(x) || [k.raised_by, k.am].includes(x.name) || (await x.myClients()).includes(k.client));
+/* portal_client_for: a brand login gets its own brand; staff who manage the brand (and Finance) may preview it */
+const portalClientFor = async (x, p) => x.role === "client" ? x.client : p != null && ((await canManageClient(x, p)) || x.role === "finance") ? p : null;
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-");
 const staffOnly = x => { if (!x.staff) raise("Sign in again"); };
 const pushLog = (log, by, text) => [...(Array.isArray(log) ? log : []), { at: stampIn(), by, text }];
@@ -402,8 +404,13 @@ export const RPC = {
       log: [{ at: utc, by: x.name, text: `handed over ${cl.length} brands from ${p_from}` }] });
     return { clients: cl, am: n_cl, backup: n_bk, coam: n_co, tasks: owned.length, posts: n_p, task_id: tid };
   },
+  async client_forms_for_portal(x, { p_client = null }) {
+    const c = await portalClientFor(x, p_client);
+    if (c == null) return [];
+    return (await sel(owner(x), "client_forms", [eq("client", c)], { order: [["kind", true]] })).map(f => ({ kind: f.kind, status: f.status, client_answers: f.client_answers, client_submitted_at: f.client_submitted_at }));
+  },
   async client_portal(x, { p_client = null }) {
-    const c = x.role === "client" ? x.client : p_client != null && ((await canManageClient(x, p_client)) || x.role === "finance") ? p_client : null;
+    const c = await portalClientFor(x, p_client);
     if (c == null) raise("You do not have access to this client portal");
     const o = owner(x), cl = await one(o, "clients", [eq("name", c)]);
     if (!cl) raise("Client not found");

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>At Buzz HQ setup</title><meta name="robots" content="noindex">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--muted:#6b6a66;--line:#e3e1dc;--green:#1d6b4a;--on-green:#fff;--bad:#a1302a}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1e1e1c;--ink:#f0efe9;--muted:#a3a29c;--line:#34332f;--green:#3f9a71;--on-green:#0b0b0a;--bad:#e2726b}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
+form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px;width:min(400px,100%);display:grid;gap:12px}
+h1{font-size:20px;margin:0}p{margin:0;color:var(--muted);font-size:13.5px}label{font-weight:600;font-size:13px}
+input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit}
+button{padding:11px;border:0;border-radius:8px;background:var(--green);color:var(--on-green);font:inherit;font-weight:700;cursor:pointer}
+#msg{color:var(--bad);font-size:13.5px;min-height:1em}
+</style></head><body>
+<form id="f">
+<h1>Set up At Buzz HQ</h1>
+<p>For the CEO, once. Enter the setup code saved in Hostinger and choose your password. After this the code stops working.</p>
+<label for="code">Setup code</label><input id="code" autocomplete="off" required>
+<label for="pw">Your new password</label><input id="pw" type="password" minlength="8" autocomplete="new-password" required>
+<label for="pw2">Type it again</label><input id="pw2" type="password" minlength="8" autocomplete="new-password" required>
+<div id="msg" role="status"></div><button type="submit">Save and sign in</button>
+</form>
+<script>
+const f=document.getElementById("f"),msg=document.getElementById("msg");
+f.addEventListener("submit",async e=>{e.preventDefault();msg.textContent="";
+  const code=f.code.value.trim(),pw=f.pw.value;
+  if(pw!==f.pw2.value){msg.textContent="The two passwords don't match";return}
+  const b=f.querySelector("button");b.disabled=true;
+  try{const r=await fetch("/api/setup",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code,password:pw})});
+    const j=await r.json().catch(()=>({}));if(r.ok){location.href="/";return}msg.textContent=j.error?.message||"Something went wrong. Try again."}
+  catch(err){msg.textContent="The server didn't answer. Try again."}finally{b.disabled=false}});
+</script></body></html>
