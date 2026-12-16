@@ -7,6 +7,7 @@ import { runQuery, DbError } from "./rest.js";
 import { copyFromSupabase } from "./migrate.js";
 import { prepare } from "./constraints.js";
 import { makeAuth } from "./auth.js";
+import { RPC } from "./rpc.js";
 
 const COOKIE = "hq_session";
 const readCookie = req => { const m = String(req.headers.cookie || "").match(/(?:^|;\s*)hq_session=([0-9a-f]{64})/); return m ? m[1] : null; };
@@ -74,6 +75,17 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
   route("/setup", async (req, res, db, b) => begin(req, res, await auth.setup(req.ip, b.code, b.password)));
   /* Team & access: status / create / reset / remove / invite (was the admin-users function). */
   route("/logins", async (req, res, db, b) => res.json(await auth.admin(await signedIn(req, db), b)));
+
+  /* Server actions (was supabase .rpc): POST /api/rpc/<name> with the same named arguments. */
+  api.post("/rpc/:name", async (req, res) => {
+    try {
+      const fn = Object.hasOwn(RPC, req.params.name) ? RPC[req.params.name] : null;
+      if (!fn) return res.status(404).json({ data: null, error: { message: `Could not find the function public.${req.params.name}`, code: "PGRST202" } });
+      const db = await connect(), x = await makeCtx(db, await who(req, db));
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      res.json({ data: (await fn(x, body)) ?? null, error: null });
+    } catch (e) { send(res, e); }
+  });
 
   api.get("/health", async (req, res) => {
     try { const db = await connect(); const copy = await db.collection("_meta").findOne({ _id: "copy" }); res.json({ ok: true, copied: copy ? copy.at : null }); }

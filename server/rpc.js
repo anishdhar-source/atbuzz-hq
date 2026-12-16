@@ -330,6 +330,146 @@ export const RPC = {
     await run(o, "presence_pings", "upsert", { values: { person: x.name, last_seen: now() } });
     return r;
   },
+  async convert_lead(x, { p_lead, p_client, p_office, p_am }) {
+    if (!x.admin) raise("Only Operations or the CEO can take over a new client");
+    const o = owner(x), l = await one(o, "leads", [eq("id", p_lead)]), nm = t(p_client);
+    if (!l) raise("Not found");
+    if (l.client_name != null) raise("This is already a client: " + l.client_name);
+    if (!nm) raise("Enter the client name");
+    if ((await sel(o, "clients")).some(c => c.name.toLowerCase() === nm.toLowerCase())) raise(`A client called ${nm} already exists`);
+    if (p_am == null || !x.people.some(p => p.name === p_am && p.active !== false && ["manager", "ops", "ceo"].includes(p.role))) raise("Choose an Account Manager");
+    const today = dayIn("UTC"), m = today.slice(0, 7), utc = stampIn("UTC");
+    await ins(o, "clients", { name: nm, office: t(p_office) || l.office || "Delhi", am: p_am, status: "Active" });
+    await run(o, "reports", "upsert", { values: { id: m + "_" + slug(nm).replace(/^-+|-+$/g, ""), month: m, client: nm, am: p_am }, ignoreDuplicates: true });
+    if (l.value != null) await run(o, "client_fees", "upsert", { values: { client: nm, monthly_fee: l.value, notes: ["From New wins (Business Development)", l.payment_terms != null ? "Payment terms: " + l.payment_terms : null, l.contract_months != null ? `Contract: ${l.contract_months} months` : null].filter(Boolean).join(" · "), updated_by: x.name }, ignoreDuplicates: true });
+    if (/^https?:\/\/\S+\.\S+/i.test(l.doc_link ?? "")) await run(o, "client_mous", "upsert", { values: { client: nm, url: l.doc_link, label: "Proposal / contract from Business Development", added_by: x.name }, ignoreDuplicates: true });
+    const n = Math.max(0, ...(await sel(o, "tasks", [["id", "like", "BD-%"]])).map(k => /^BD-(\d+)$/.exec(k.id)?.[1]).filter(Boolean).map(Number)) + 1;
+    const tid = "BD-" + String(n).padStart(3, "0");
+    const dm = d => d ? new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : null;
+    const plus3 = new Date(Date.parse(today + "T00:00:00Z") + 3 * 864e5).toISOString().slice(0, 10);
+    const brief = ["Won by " + (l.owner ?? l.created_by ?? "Business Development") + ".",
+      l.start_date && "Contract start: " + dm(l.start_date), l.contract_months != null && `Contract term: ${l.contract_months} months`,
+      l.kickoff_date && "Kick-off call: " + dm(l.kickoff_date), l.golive_date && "First content live by: " + dm(l.golive_date),
+      l.services != null && "Services: " + l.services, l.deliverables != null && "Monthly deliverables: " + l.deliverables,
+      l.handles != null && "Handles / website: " + l.handles,
+      l.contact_name != null && "Client contact: " + l.contact_name + (l.contact_phone != null ? " · " + l.contact_phone : "") + (l.contact_email != null ? " · " + l.contact_email : ""),
+      l.approver != null && "Approves content on the client side: " + l.approver, l.notes != null && "Scope / notes: " + l.notes,
+      l.promises != null && "Promised during the sale: " + l.promises,
+      "Fees and the signed MOU are with Operations and Finance.",
+      "Next: kick-off call, brand kit and logins, set the team in Clients & teams, set monthly scope, plan the first calendar."].filter(Boolean).join("\n");
+    await ins(o, "tasks", { id: tid, raised: today, client: nm, am: p_am, dept: "Social Media", type: "Internal / admin", title: "Onboard new client: " + nm, brief, ref: null, raised_by: x.name, owner: p_am,
+      due: l.kickoff_date && l.kickoff_date < plus3 ? l.kickoff_date : plus3, priority: "P1 - today", status: "Requested", revision: 0, log: [{ at: utc, by: x.name, text: "took over a new client from Business Development" }] });
+    await upd(o, "leads", [eq("id", p_lead)], { stage: "Won", client_name: nm, log: [...(l.log || []), { at: utc, by: x.name, text: "took it over: client " + nm + ", Account Manager " + p_am }] });
+    return tid;
+  },
+  async transfer_am(x, { p_from, p_to, p_clients = null }) {
+    if (!x.admin) raise("Only the CEO or Operations can hand over clients");
+    if (p_from == null || p_to == null || p_from === p_to) raise("Choose two different people");
+    if (!x.people.some(p => p.name === p_to && p.active !== false && ["manager", "ops", "ceo"].includes(p.role))) raise(`${p_to} is not an Account Manager`);
+    const o = owner(x), clients = await sel(o, "clients"), team = await sel(o, "client_team");
+    const cl = [...new Set([...clients.filter(c => c.am === p_from || c.backup_am === p_from).map(c => c.name), ...team.filter(r => r.person === p_from && r.role === "am").map(r => r.client)])]
+      .filter(c => p_clients == null || p_clients.includes(c)).sort();
+    if (!cl.length) raise(`${p_from} has no clients to hand over`);
+    const inCl = ["client", "in", cl], today = dayIn("UTC"), utc = stampIn("UTC");
+    const n_cl = (await upd(o, "clients", [["name", "in", cl], eq("am", p_from)], { am: p_to })).length;
+    let n_bk = 0;
+    for (const c of await sel(o, "clients", [["name", "in", cl], eq("backup_am", p_from)])) { await upd(o, "clients", [eq("name", c.name)], { backup_am: c.am === p_to ? null : p_to }); n_bk++; }
+    let n_co = 0;
+    for (const r of team.filter(r => r.person === p_from && r.role === "am" && cl.includes(r.client))) {
+      const k = [eq("client", r.client), eq("person", p_from), eq("role", "am")];
+      if (team.some(q => q.client === r.client && q.person === p_to && q.role === "am")) await del(o, "client_team", k);
+      else { await upd(o, "client_team", k, { person: p_to, added_by: x.name, added_at: now() }); n_co++; }
+    }
+    await upd(o, "tasks", [inCl, eq("am", p_from), ["status", "neq", "Done"]], { am: p_to });
+    const owned = await sel(o, "tasks", [inCl, eq("owner", p_from), ["status", "neq", "Done"]]);
+    for (const k of owned) await upd(o, "tasks", [eq("id", k.id)], { owner: p_to, log: [...(k.log || []), { at: utc, by: x.name, text: "handed over from " + p_from + " to " + p_to }] });
+    const wk = new Date(Date.parse(today + "T00:00:00Z") - 7 * 864e5).toISOString().slice(0, 10);
+    let n_p = 0;
+    for (const p of await sel(o, "posts", [inCl, eq("am", p_from)])) if ((p.date ?? today) >= wk) { await upd(o, "posts", [eq("id", p.id)], { am: p_to }); n_p++; }
+    await upd(o, "reports", [inCl, eq("am", p_from), ["month", "gte", dayIn("Asia/Kolkata").slice(0, 7)]], { am: p_to });
+    const LBL = { main: "Main brand folder", gtm: "01 GTM, MOU & Core Briefs", kt: "02 KT", brand_kit: "03 Logo & Brand Guidelines", calendar: "05 Social Media Calendar, Data & Edit Brief", mom: "07 MOM", seo: "08 SEO", pm: "09 Performance Marketing", shoot: "10 Shoot Brief", approval: "11 Content Approval" };
+    const ORD = Object.keys(LBL), links = await sel(o, "client_links", [inCl]);
+    const brief = cl.map(c => {
+      const ls = links.filter(l => l.client === c).sort((a, b) => (ORD.indexOf(a.kind) + 1 || 99) - (ORD.indexOf(b.kind) + 1 || 99));
+      return c + (ls.length ? "\n" + ls.map(l => "  • " + (l.label ?? LBL[l.kind] ?? l.kind) + ": " + l.url + (l.shared_drive ? "" : "  (personal owner, move to atbuzzexecutions)")).join("\n") : "\n  • No links saved yet");
+    }).join("\n\n");
+    const n = Math.max(0, ...(await sel(o, "tasks", [["id", "like", "HO-%"]])).map(k => /^HO-(\d+)$/.exec(k.id)?.[1]).filter(Boolean).map(Number)) + 1;
+    const tid = "HO-" + String(n).padStart(3, "0");
+    await ins(o, "tasks", { id: tid, raised: today, client: "Internal (At Buzz team)", am: p_to, dept: "Social Media", type: "Internal / admin",
+      title: `Hand-over from ${p_from}: ${cl.length} brand${cl.length > 1 ? "s" : ""}`,
+      brief: "You now handle these brands. For each one: read the 02 KT folder first, check every Drive link opens for you, introduce yourself to the client, and review open tasks.\n\n" + brief + `\n\nIf any folder has a personal owner, ask Operations to move it to atbuzzexecutions before ${p_from}'s Google account is closed.`,
+      raised_by: x.name, owner: p_to, due: new Date(Date.parse(today + "T00:00:00Z") + 2 * 864e5).toISOString().slice(0, 10), priority: "P1 - today", status: "Requested", revision: 0,
+      log: [{ at: utc, by: x.name, text: `handed over ${cl.length} brands from ${p_from}` }] });
+    return { clients: cl, am: n_cl, backup: n_bk, coam: n_co, tasks: owned.length, posts: n_p, task_id: tid };
+  },
+  async client_portal(x, { p_client = null }) {
+    const c = x.role === "client" ? x.client : p_client != null && ((await canManageClient(x, p_client)) || x.role === "finance") ? p_client : null;
+    if (c == null) raise("You do not have access to this client portal");
+    const o = owner(x), cl = await one(o, "clients", [eq("name", c)]);
+    if (!cl) raise("Client not found");
+    if (x.role === "client" && !cl.portal_on) raise("Your portal is not switched on yet. Please contact your Account Manager.");
+    const today = dayIn("UTC"), [Y, M] = today.split("-").map(Number);
+    const ws = new Date(Date.UTC(Y, M - 3, 1)).toISOString().slice(0, 10);
+    const monthsAgo = n => { const d = new Date(Date.parse(today + "T00:00:00Z")); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7); };
+    const recent = k => k.status !== "Done" || (k.done_on != null && k.done_on >= ws);
+    const byDue = (a, b) => a.due == null ? 1 : b.due == null ? -1 : String(a.due).localeCompare(String(b.due));
+    const tasks = (cl.portal_work || cl.portal_shoots || cl.portal_creators) ? (await sel(o, "tasks", [eq("client", c), eq("client_hidden", false)])).filter(recent).sort(byDue) : [];
+    const sh = k => k.shoot || {};
+    const links = cl.portal_creators ? (await sel(o, "client_links", [eq("client", c), ["kind", "in", ["influencer", "models"]]])).filter(l => l.url != null).sort((a, b) => a.kind.localeCompare(b.kind) || String(a.label ?? "").localeCompare(String(b.label ?? ""))) : [];
+    const mou = cl.portal_mou && (x.role === "client" || x.seeBills) ? await one(o, "client_mous", [eq("client", c)]) : null;
+    return {
+      client: cl.name, am: cl.am, note: cl.portal_note, portal_on: cl.portal_on, me: x.name,
+      mou: mou ? { url: mou.url, extra_url: mou.extra_url, signed_on: mou.signed_on } : null,
+      scope: cl.scope,
+      show: { mou: cl.portal_mou, work: cl.portal_work, calendar: cl.portal_calendar, reports: cl.portal_reports, ads: cl.portal_ads, bills: cl.portal_bills, shoots: cl.portal_shoots, creators: cl.portal_creators },
+      tasks: cl.portal_work ? tasks.map(k => ({ id: k.id, title: k.title, type: k.type, dept: k.dept, status: k.status, due: k.due, done_on: k.done_on, post_date: k.post_date, revision: k.revision, platform: k.platform, size: k.size, post_id: k.post_id,
+        output: ["Client approval", "Done"].includes(k.status) ? k.output : null, client_notes: (k.log || []).filter(l => l?.client === "1") })) : [],
+      posts: cl.portal_calendar ? (await sel(o, "posts", [eq("client", c), ["date", "gte", ws]], { order: [["date", true], ["post_time", true, false]] })).map(p => ({
+        id: p.id, date: p.date, platform: p.platform, format: p.format, pillar: p.pillar, caption: p.caption, status: p.status, client_feedback: p.client_feedback, time: p.post_time,
+        url: p.status === "Published" ? p.url : null, posted_at: p.posted_at, media: ["Client approval", "Scheduled", "Published"].includes(p.status) ? p.media : null })) : [],
+      reports: cl.portal_reports ? (await sel(o, "reports", [eq("client", c), ["month", "gte", monthsAgo(6)]], { order: [["month", false]] })).map(r => ({
+        month: r.month, followers: r.followers, er: r.er, kw: r.kw, sessions: r.sessions, notes: r.notes, social_link: r.social_link, seo_link: r.seo_link,
+        ads_link: cl.portal_ads ? r.ads_link : null, spend: cl.portal_ads ? r.spend : null, results: cl.portal_ads ? r.results : null, revenue: cl.portal_ads ? r.revenue : null })) : [],
+      bills: cl.portal_bills && (["client", "ceo", "finance"].includes(x.role) || x.opsManager) ? (await sel(o, "bills", [eq("client", c), ["month", "gte", monthsAgo(12)]], { order: [["month", false]] })).map(b => ({
+        month: b.month, pi_no: b.pi_no, amount: b.amount, pi_link: b.pi_link, invoice_no: b.invoice_no, invoice_link: b.invoice_link, status: b.status, paid_on: b.paid_on })) : [],
+      /* the brand's own shoots: no remarks, comments, MOU/budget, approvals or crew */
+      shoots: cl.portal_shoots ? tasks.filter(k => k.type === "Shoot" || k.dept === "Production").map(k => ({ id: k.id, title: k.title, due: k.due, status: k.status, done_on: k.done_on,
+        kind: sh(k).kind ?? null, location: sh(k).location ?? null, call_time: sh(k).callTime ?? null, deliverables: sh(k).deliverables ?? null, moodboard: sh(k).moodboard ?? null,
+        confirmed: sh(k).ackBy != null, shot_on: sh(k).shotOn ?? null, raw: k.status === "Done" ? k.raw ?? k.output ?? null : null })) : [],
+      creators: cl.portal_creators ? { links: links.map(l => ({ kind: l.kind, label: l.label, url: l.url })), tasks: tasks.filter(k => k.dept === "Influencer Marketing").map(k => ({ id: k.id, title: k.title, status: k.status, due: k.due, done_on: k.done_on })) } : { links: [], tasks: [] },
+    };
+  },
+  async daily_digest(x, { p_day = null }) {
+    if (!x.service && x.role !== "ceo") raise("Only the CEO can see the daily digest");
+    const o = owner(x), d = p_day || dayIn("Asia/Kolkata"), ist = v => v ? stampIn("Asia/Kolkata", new Date(v)) : null, hm = v => ist(v)?.slice(11) ?? null;
+    const [tasks, posts, outs, att, wd, wu, leaves, offices] = await Promise.all(["tasks", "posts", "output_updates", "official_attendance", "workdays", "work_updates", "leaves", "offices"].map(tb => sel(o, tb)));
+    const works = off => { const dow = new Date(d + "T00:00:00Z").getUTCDay(); if (dow === 0) return false; if (dow !== 6) return true; const of = offices.find(z => z.name === off); if (!of) return true;
+      return of.sat_rule === "none" ? false : of.sat_rule === "all" ? true : of.sat_anchor == null || Math.trunc((Date.parse(d) - Date.parse(of.sat_anchor)) / (7 * 864e5)) % 2 === 0; };
+    const rows = [];
+    for (const p of x.people.filter(p => p.active !== false && !["client", "ceo"].includes(p.role ?? ""))) {
+      const mine = tasks.filter(k => k.owner === p.name), done = mine.filter(k => k.done_on === d).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+      const done_t = done.slice(0, 3).map(k => ((k.client != null ? k.client + ": " : "") + k.title).slice(0, 45)).join("; ");
+      const moved = tasks.filter(k => (k.log || []).some(e => e?.by === p.name && String(e.at ?? "").slice(0, 10) === d) && (k.done_on ?? "1900-01-01") !== d).length;
+      const raised = tasks.filter(k => k.raised_by === p.name && k.raised === d && (k.owner ?? "") !== p.name).length;
+      const open = mine.filter(k => k.status !== "Done"), over = open.filter(k => k.due != null && k.due < d).length;
+      const postsN = posts.filter(q => q.posted_by === p.name && q.posted_at === d).length;
+      const linksN = outs.filter(q => q.person === p.name && ist(q.updated_at)?.slice(0, 10) === d).length;
+      const a = att.find(q => q.person === p.name && q.day === d), w = wd.find(q => q.person === p.name && q.day === d);
+      const punch = a && a.first_in ? hm(a.first_in) + "–" + (hm(a.last_out) ?? "?") : null;
+      const hq = w && w.start_at ? hm(w.start_at) + "–" + (hm(w.end_at ?? w.last_seen_at) ?? "?") : null;
+      const saidAll = wu.filter(q => q.person === p.name && q.day === d).sort((m, n) => String(m.at).localeCompare(String(n.at))).map(q => t(q.other)).filter(Boolean).join(" / ");
+      const said = saidAll ? saidAll.slice(0, 110) : null, summary = t(w?.summary);
+      const onLeave = leaves.some(l => l.person === p.name && l.from_date <= d && d <= l.to_date);
+      const act = done.length + moved + raised + postsN + linksN, quiet = act === 0 && said == null && !summary;
+      if (!((p.daily_log !== false && works(p.office)) || onLeave || act > 0 || said != null || summary)) continue;
+      const line = onLeave ? "On leave" : [
+        done.length && `✅ ${done.length} done (${done_t}${done.length > 3 ? " …" : ""})`, moved && `➡️ ${moved} moved forward`, raised && `📤 ${raised} raised`,
+        postsN && `📣 ${postsN} post${postsN > 1 ? "s" : ""} live`, linksN && "🔗 output links added", `📋 ${open.length} open${over ? ` (${over} overdue)` : ""}`,
+        (punch ?? hq) && "⏱ " + (punch ?? hq), (summary || said) && `📝 "${(summary || said).slice(0, 110)}"`].filter(Boolean).join(" · ");
+      rows.push({ person: p.name, dept: p.dept, office: p.office, manager: p.reports_to, line, flag: onLeave ? "leave" : quiet ? "quiet" : over ? "overdue" : "ok", _o: onLeave ? 3 : quiet ? 2 : 1 });
+    }
+    return rows.sort((a, b) => a._o - b._o || String(a.dept ?? "").localeCompare(String(b.dept ?? "")) || a.person.localeCompare(b.person)).map(({ _o, ...r }) => r);
+  },
   async handover_person(x, { p_from, p_to = null, p_exit = false }) {
     if (x.role !== "ceo" && x.role !== "hr") raise("Only the CEO or HR can hand over or move people");
     const o = owner(x, { handover: true, portal: true }), P = n => x.people.find(p => p.name === n);
