@@ -751,7 +751,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-16h";
+const HQ_BUILD="2026-12-16i";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -5506,7 +5506,7 @@ function openShareApproval(id){
   const p=S.posts.find(x=>x._id===id);if(!p)return;
   S.drawer={kind:"share",id};const m=approvalMsgs(p);
   const portalOn=!!S.clients.find(c=>c.name===p.client)?.portalOn;
-  const canMove=S.canWrite&&(role()==="ceo"||(role()==="manager"&&managerScope(S.me).posts.includes(p)));
+  const canMove=S.canWrite&&(role()==="ceo"||isOps(S.me)||(role()==="manager"&&managerScope(S.me).posts.includes(p)));
   const box=(key,title,sub,txt,warn)=>`<section class="share-box"><div><b>${title}</b><div class="muted" style="font-size:12.5px">${sub}</div></div>${warn||""}
     <textarea id="share-${key}" readonly rows="8">${esc(txt)}</textarea>
     <div class="filters"><button class="btn sm primary" data-sharecopy="${key}">Copy message</button><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener noreferrer">Open in WhatsApp ↗</a></div></section>`;
@@ -5527,7 +5527,7 @@ function openPost(id){
   S.drawer={kind:"post",id};
   const r=role();
   const dum=isDummy(p);
-  const can=!dum&&S.canWrite&&(r==="ceo"||(r==="manager"&&managerScope(S.me).posts.includes(p))||p.designer===S.me);
+  const can=!dum&&S.canWrite&&(r==="ceo"||isOps(S.me)||(r==="manager"&&managerScope(S.me).posts.includes(p))||p.designer===S.me);
   const ro=(l,v)=>`<div class="field"><label>${l}</label><div class="ro">${esc(v||"—")}</div></div>`;
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dp">
   <header><div><div class="muted" style="font-size:12px">${esc(p.platform)} · ${esc(p.format)} · goes live ${fmtD(p.date)}${p.postTime?` at ${t12(p.postTime)}`:""}</div><h2 id="dp" style="margin-top:4px">${esc(p.caption||"Post")}</h2><div class="muted">${esc(p.client)} · AM ${esc(p.am)}</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
