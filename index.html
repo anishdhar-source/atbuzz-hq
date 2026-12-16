@@ -239,6 +239,7 @@ section.panel>.ou-card{margin:14px}
 .notice{background:var(--pink-soft);color:var(--pink-text);border-radius:8px;padding:10px 12px;font-size:13px}
 .notice.warn{background:var(--warn-bg);color:var(--warn)}
 .notice.green{background:var(--green-soft);color:var(--green)}
+.toast .tb{margin-left:12px;background:none;border:1px solid currentColor;color:inherit;border-radius:6px;padding:3px 10px;font:inherit;font-weight:700;cursor:pointer}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--green);color:var(--on-green);padding:10px 16px;border-radius:8px;z-index:30;font-weight:600;font-size:13px;max-width:calc(100% - 32px)}
 .access td select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
 
@@ -751,7 +752,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-16h";
+const HQ_BUILD="2026-12-16l";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1179,6 +1180,18 @@ async function savePost(id,patch){
   if(error||!data?.length){toast(errMsg(error,"You don't have access to change this post."));return false}
   applyRow("posts",data[0]);render();return true;
 }
+/* A toast with one button (Undo / Redo). Stays 8 seconds. */
+function undoToast(msg,label,fn){const h=$("#toastHost");h.innerHTML=`<div class="toast" role="status">${esc(msg)}<button class="tb" type="button">${esc(label)}</button></div>`;clearTimeout(toast.t);
+  h.querySelector(".tb").addEventListener("click",async e=>{e.currentTarget.disabled=true;clearTimeout(toast.t);h.innerHTML="";await fn()});toast.t=setTimeout(()=>h.innerHTML="",8000)}
+/* Post changes and deletes can be undone and redone from the toast. */
+function postEditUndo(id,before,after){undoToast("Saved","Undo",async()=>{if(await savePost(id,before))undoToast("Change undone","Redo",async()=>{if(await savePost(id,after))postEditUndo(id,before,after)})})}
+async function deletePostRow(id){
+  const {data,error}=await sb.from("posts").delete().eq("id",id).select("*");
+  if(error||!data?.length){toast(errMsg(error,"Couldn't delete the post"));return null}
+  applyRow("posts",{id},true);render();return data[0];
+}
+function postDeleteUndo(row){undoToast("Post deleted","Undo",async()=>{if(blockedWrite())return;const r=await sb.from("posts").insert(row).select("*");if(r.error){toast(errMsg(r.error,"Couldn't bring the post back"));return}(r.data||[row]).forEach(x=>applyRow("posts",x));render();
+  undoToast("Post restored","Redo",async()=>{if(blockedWrite())return;const again=await deletePostRow(row.id);if(again)postDeleteUndo(again)})})}
 function toast(msg){const h=$("#toastHost");h.innerHTML=`<div class="toast" role="status">${esc(msg)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>h.innerHTML="",2800)}
 
 /* ---------- tabs ---------- */
@@ -2137,7 +2150,10 @@ const DEFAULT_CAP=25;
 // planning lead time: content approved / design delivered at least this many days before it goes live (CEO sets it; 3 to start, 10 later)
 const leadDays=()=>{const v=+((S.appSettings||[]).find(x=>x._id==="lead_days")?.value);return[3,5,7,10].includes(v)?v:3};
 const minDesignDue=()=>addDays(todayISO(),leadDays());
-const SCOPE_TYPES=["Static","Carousel","Reel","Story","Motion","Banner / ad creative"];
+const MIXED="Mixed (any format)";
+const SCOPE_TYPES=["Static","Carousel","Reel","Story","Motion","Banner / ad creative",MIXED];
+/* A brand with a plain total ("15 a month, any mix") counts every post or design piece that has no target of its own toward MIXED. */
+const mixKey=(k,sc)=>k&&k!==MIXED&&SCOPE_TYPES.includes(k)&&!(+(sc||{})[k]>0)&&+(sc||{})[MIXED]>0?MIXED:k;
 // MOU items made outside Design / Video Editing (not counted as calendar content volume)
 const SERVICE_TYPES=["LinkedIn post","Shoot","Blog / article","Ads report","Influencer","Website update"];
 const MOU_TYPES=[...SCOPE_TYPES,...SERVICE_TYPES];
@@ -2334,7 +2350,7 @@ function openScope(name){
   const s=c.scope||{};
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dsc" style="width:min(460px,100%)">
   <header><div><div class="eyebrow">Monthly scope</div><h2 id="dsc" style="margin-top:4px">${esc(name)}</h2><div class="muted">What the client gets each month. The Design desk plans against it.</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
-  <div class="content"><div class="form">${MOU_TYPES.map(k=>`<div class="field"><label for="sc-${slug(k)}">${esc(k)} <span class="muted" style="font-weight:400">· ${esc(MOU_DEPT[k])}</span></label><input id="sc-${slug(k)}" data-sk="${esc(k)}" type="number" min="0" max="500" value="${+s[k]||""}" placeholder="0"></div>`).join("")}</div></div>
+  <div class="content"><div class="form">${MOU_TYPES.map(k=>`<div class="field"><label for="sc-${slug(k)}">${esc(k)} <span class="muted" style="font-weight:400">· ${k===MIXED?"Design + Video":esc(MOU_DEPT[k])}</span></label><input id="sc-${slug(k)}" data-sk="${esc(k)}" type="number" min="0" max="500" value="${+s[k]||""}" placeholder="0"></div>`).join("")}</div></div>
   <footer><button class="btn" data-close="1">Cancel</button><button class="btn primary" data-savescope="${esc(name)}">Save</button></footer></aside>`;
 }
 
@@ -3003,17 +3019,17 @@ function mouProgress(scope,posts,tasks,inM){
   const sc=scope||{},keys=MOU_TYPES.filter(k=>+sc[k]>0),out={};
   for(const k of MOU_TYPES)out[k]={target:+sc[k]||0,live:0,made:0,planned:0};
   const pmap=new Map(posts.map(p=>[p._id??p.id,p])),isLive=p=>p.status==="Published"&&!!p.url;
-  for(const p of posts){if(!inM(p.date))continue;const k=p.platform==="LinkedIn"?"LinkedIn post":MOU_FMT(p.format);if(!k||k==="Banner / ad creative")continue;out[k].planned++;if(isLive(p)){out[k].live++;out[k].made++}}
-  for(const t of tasks){const pid=t.postId??t.post_id,lp=pid&&pmap.get(pid);if(lp&&isLive(lp))continue;const k=mouTaskKey(t);if(!k)continue;
+  for(const p of posts){if(!inM(p.date))continue;const k0=p.platform==="LinkedIn"?"LinkedIn post":MOU_FMT(p.format);if(!k0||k0==="Banner / ad creative")continue;const k=mixKey(k0,sc);out[k].planned++;if(isLive(p)){out[k].live++;out[k].made++}}
+  for(const t of tasks){const pid=t.postId??t.post_id,lp=pid&&pmap.get(pid);if(lp&&isLive(lp))continue;const k=mixKey(mouTaskKey(t),sc);if(!k)continue;
     const content=SCOPE_TYPES.includes(k);
     if(t.status==="Done"){if(inM(t.doneOn||t.done_on)){out[k].made++;if(!content)out[k].live++;if(!lp)out[k].planned++}}else if(!lp&&inM(t.due))out[k].planned++}
   const sum=f=>keys.reduce((a,k)=>a+Math.min(out[k][f],out[k].target),0),target=keys.reduce((a,k)=>a+out[k].target,0),live=sum("live"),made=sum("made");
   return{rows:out,keys,target,live,made,extra:MOU_TYPES.filter(k=>!keys.includes(k)&&out[k].live).map(k=>[k,out[k].live]),pct:target?Math.round(live/target*100):null};
 }
-const MOU_DEPT={"Static":"Design","Carousel":"Design","Story":"Design","Banner / ad creative":"Design","Reel":"Video Editing","Motion":"Video Editing","LinkedIn post":"Account Manager","Shoot":"Production","Blog / article":"SEO","Ads report":"Performance Marketing","Influencer":"Influencer Marketing","Website update":"Website"};
+const MOU_DEPT={"Static":"Design","Carousel":"Design","Story":"Design","Banner / ad creative":"Design","Reel":"Video Editing","Motion":"Video Editing","LinkedIn post":"Account Manager","Shoot":"Production","Blog / article":"SEO","Ads report":"Performance Marketing","Influencer":"Influencer Marketing","Website update":"Website",[MIXED]:"Design"};
 const MOU_DEPTS=[...new Set(Object.values(MOU_DEPT))];
 // Design / Video Editing make content; the Account Manager delivers (posts) it, plus LinkedIn posts. Production delivers shoots
-const mouInDept=(k,d)=>!d||MOU_DEPT[k]===d||(d==="Account Manager"&&SCOPE_TYPES.includes(k));
+const mouInDept=(k,d)=>!d||MOU_DEPT[k]===d||(k===MIXED&&d==="Video Editing")||(d==="Account Manager"&&SCOPE_TYPES.includes(k));
 const mouDeptScope=(sc,d)=>d?Object.fromEntries(Object.entries(sc||{}).filter(([k])=>mouInDept(k,d))):sc;
 const mouChipCls=(l,t,pace)=>l>=t?"ok":l>=t*pace?"info":"warn";
 function mouBrands(){
@@ -5506,7 +5522,7 @@ function openShareApproval(id){
   const p=S.posts.find(x=>x._id===id);if(!p)return;
   S.drawer={kind:"share",id};const m=approvalMsgs(p);
   const portalOn=!!S.clients.find(c=>c.name===p.client)?.portalOn;
-  const canMove=S.canWrite&&(role()==="ceo"||(role()==="manager"&&managerScope(S.me).posts.includes(p)));
+  const canMove=S.canWrite&&(role()==="ceo"||isOps(S.me)||(role()==="manager"&&managerScope(S.me).posts.includes(p)));
   const box=(key,title,sub,txt,warn)=>`<section class="share-box"><div><b>${title}</b><div class="muted" style="font-size:12.5px">${sub}</div></div>${warn||""}
     <textarea id="share-${key}" readonly rows="8">${esc(txt)}</textarea>
     <div class="filters"><button class="btn sm primary" data-sharecopy="${key}">Copy message</button><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener noreferrer">Open in WhatsApp ↗</a></div></section>`;
@@ -5527,7 +5543,8 @@ function openPost(id){
   S.drawer={kind:"post",id};
   const r=role();
   const dum=isDummy(p);
-  const can=!dum&&S.canWrite&&(r==="ceo"||(r==="manager"&&managerScope(S.me).posts.includes(p))||p.designer===S.me);
+  const plan=!dum&&canPlanPosts(p.client);
+  const can=plan||(!dum&&S.canWrite&&(r==="ceo"||isOps(S.me)||(r==="manager"&&managerScope(S.me).posts.includes(p))||p.designer===S.me));
   const ro=(l,v)=>`<div class="field"><label>${l}</label><div class="ro">${esc(v||"—")}</div></div>`;
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dp">
   <header><div><div class="muted" style="font-size:12px">${esc(p.platform)} · ${esc(p.format)} · goes live ${fmtD(p.date)}${p.postTime?` at ${t12(p.postTime)}`:""}</div><h2 id="dp" style="margin-top:4px">${esc(p.caption||"Post")}</h2><div class="muted">${esc(p.client)} · AM ${esc(p.am)}</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
@@ -5536,13 +5553,13 @@ function openPost(id){
     ${(()=>{const mb=moodboardOf(p.client,String(p.date||"").slice(0,7));return mb?`<div class="field full mb-inpost"><label>Moodboard for ${esc(monthName(String(p.date).slice(0,7)))}</label><a href="${esc(mb.url)}" target="_blank" rel="noopener noreferrer">🎨 Open moodboard (${esc(linkHost(mb.url))}) ↗</a>${mb.label?`<span class="muted" style="font-size:12px">${esc(mb.label)}</span>`:""}</div>`:""})()}
     ${dum?DUMMY_NOTE:""}${!dum&&canPlanPosts(p.client)?`<div class="field"><label for="dp-time">Posting time</label><input id="dp-time" type="time" step="300" value="${esc(p.postTime||"")}"></div><div class="field"><label for="dp-date">Goes live on</label><input id="dp-date" type="date" value="${esc(String(p.date||"").slice(0,10))}"></div>${(()=>{const sl=slotsFor(p.client,p.platform);return sl?.times?.length?`<div class="field full pt-sugg"><span class="muted">${esc(p.client)} usually posts on ${esc(p.platform)} at</span> ${sl.times.map(t=>`<button class="pt-pick ${p.postTime===t?"on":""}" data-ptpickp="${t}">${t12(t)}</button>`).join("")}</div>`:`<div class="field full pt-sugg"><span class="muted">No usual ${esc(p.platform||"")} times for ${esc(p.client)} yet.</span> <button class="btn sm ghost" data-slots="${esc(p.client)}">Set posting times</button></div>`})()}`:p.postTime?ro("Posting time",t12(p.postTime)):""}
     ${can?`<div class="field"><label for="dp-status">Stage</label><select id="dp-status">${POST_STATUSES.map(s=>`<option ${s===p.status?"selected":""}>${s}</option>`).join("")}</select></div>`:ro("Stage",p.status)}
-    ${ro("Designer / editor",p.designer)}${ro("Content pillar",p.pillar)}${ro("Internal approval",fmtD(p.intApproval))}${ro("Client approval",fmtD(p.clientApproval))}
+    ${plan?`<div class="field"><label for="dp-platform">Platform</label><select id="dp-platform">${[...new Set([...POST_PLATFORMS,p.platform].filter(Boolean))].map(x=>`<option ${x===p.platform?"selected":""}>${esc(x)}</option>`).join("")}</select></div><div class="field"><label for="dp-format">Format</label><select id="dp-format">${[...new Set([...POST_FORMATS,p.format].filter(Boolean))].map(x=>`<option ${x===p.format?"selected":""}>${esc(x)}</option>`).join("")}</select></div><div class="field full"><label for="dp-pillar">Content pillar</label><input id="dp-pillar" value="${esc(p.pillar||"")}" placeholder="e.g. Christmas, Product, Behind the scenes"></div><div class="field full"><label for="dp-caption">Post idea / caption</label><textarea id="dp-caption" style="min-height:80px">${esc(p.caption||"")}</textarea></div>${ro("Designer / editor",p.designer)}`:ro("Designer / editor",p.designer)+ro("Content pillar",p.pillar)}${ro("Internal approval",fmtD(p.intApproval))}${ro("Client approval",fmtD(p.clientApproval))}
     ${can?`<div class="field full"><label for="dp-media">Media / Canva link</label><input id="dp-media" value="${esc(p.media||"")}"></div><div class="field full"><label for="dp-url">Post URL (after publishing)</label><input id="dp-url" value="${esc(p.url||"")}"></div>`:ro("Media link",p.media)+ro("Post URL",p.url)}
   </div></div>
   ${!dum&&canMarkPosted(p)?`<div class="content" style="padding-top:0"><div class="section-title">${isDelivered(p)?"Posted · delivered":"Mark as posted"}</div>
     ${isDelivered(p)?`<div class="notice green">${p.detectedBy==="auto"?"🤖 Found automatically: posted":"Posted"} ${fmtD(p.postedAt||p.date)}${p.postedBy&&p.detectedBy!=="auto"?` by ${esc(p.postedBy)}`:""}: ${linkOut(p.url,"View post")}. Counted as delivered and shown in the client portal.</div>`:`<p class="muted" style="margin:0;font-size:13px">Once it's live, paste the post link. It counts as delivered and the client sees it in their portal.</p>`}
     <div class="form"><div class="field full"><label for="mp-url">Live post link</label><input id="mp-url" type="url" value="${esc(p.url||"")}" placeholder="https://www.instagram.com/p/…"></div><div class="field"><label for="mp-date">Posted on</label><input id="mp-date" type="date" value="${esc(p.postedAt||(p.date&&p.date<=todayISO()?p.date:todayISO()))}"></div><div class="field" style="justify-content:flex-end"><button class="btn primary" data-markposted="${esc(p._id)}">${isDelivered(p)?"Update link":"Mark posted"}</button></div></div></div>`:""}
-  <footer>${S.isClient||dum?"":`<button class="btn" data-shareappr="${esc(p._id)}">📤 Share for approval</button><span style="margin-right:auto"></span>`}<button class="btn" data-close="1">${can?"Cancel":"Close"}</button>${can?`<button class="btn primary" data-savepost="${esc(p._id)}">Save</button>`:""}</footer></aside>`;
+  <footer>${S.isClient||dum?"":`<button class="btn" data-shareappr="${esc(p._id)}">📤 Share for approval</button><span style="margin-right:auto"></span>`}${plan?`<button class="btn ghost" data-delpost="${esc(p._id)}">Delete post</button>`:""}<button class="btn" data-close="1">${can?"Cancel":"Close"}</button>${can?`<button class="btn primary" data-savepost="${esc(p._id)}">Save</button>`:""}</footer></aside>`;
 }
 function openNew(){
   S.drawer={kind:"new"};
@@ -5996,13 +6013,24 @@ document.addEventListener("click",async e=>{
   if(d.leadqa){if(blockedWrite())return;const l=S.leads.find(x=>x._id===d.leadqa),t=$("#ld-qa")?.value.trim();if(!l||!t){toast("Type something first");return}
     const log=[...(l.log||[]),{at:stamp(),by:S.me,text:"💬 "+t}].slice(-60);const {data,error}=await sb.from("leads").update({log}).eq("id",l._id).select("*");
     if(error||!data?.length){toast(errMsg(error,"Couldn't post"));return}applyRow("leads",data[0]);openLead(l._id);toast("Posted");return}
+  if(d.delpost){
+    const p=S.posts.find(x=>x._id===d.delpost);if(!p||blockedWrite())return;
+    if(S.tasks.some(t=>t.postId===p._id&&t.status!=="Done")){toast("A design task is linked to this post. Finish or delete that task first.");return}
+    if(S.drawer?.confirmDel!==p._id){S.drawer.confirmDel=p._id;b.textContent="Press again to delete";return}
+    b.disabled=true;const row=await deletePostRow(p._id);
+    if(!row){b.disabled=false;return}
+    closeDrawer();render();postDeleteUndo(row);return;
+  }
   if(d.savepost){
     const p=S.posts.find(x=>x._id===d.savepost);const patch={};
     const st=$("#dp-status")?.value,me=$("#dp-media")?.value.trim(),u=$("#dp-url")?.value.trim();
     if(st&&st!==p.status){patch.status=st;if(st==="Client approval"&&!p.intApproval)patch.intApproval=todayISO();if(st==="Scheduled"&&!p.clientApproval)patch.clientApproval=todayISO()}
     if(me!=null&&me!==(p.media||""))patch.media=me;if(u!=null&&u!==(p.url||""))patch.url=u;
     const tm=$("#dp-time")?.value,dd=$("#dp-date")?.value;if(tm!=null&&(tm||null)!==(p.postTime||null))patch.postTime=tm||null;if(dd&&dd!==String(p.date||"").slice(0,10))patch.date=dd;
-    if(Object.keys(patch).length&&await savePost(p._id,patch))toast("Saved");
+    const pf=$("#dp-platform")?.value,fm=$("#dp-format")?.value,pi=$("#dp-pillar")?.value.trim(),cp=$("#dp-caption")?.value.trim();
+    if(pf&&pf!==p.platform)patch.platform=pf;if(fm&&fm!==p.format)patch.format=fm;if(pi!=null&&(pi||null)!==(p.pillar||null))patch.pillar=pi||null;if(cp!=null&&(cp||null)!==(p.caption||null))patch.caption=cp||null;
+    const before={};for(const k in patch)before[k]=p[k]??null;
+    if(Object.keys(patch).length&&await savePost(p._id,patch))postEditUndo(p._id,before,{...patch});
     closeDrawer();return;
   }
   if(d.create){
