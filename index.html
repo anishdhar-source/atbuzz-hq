@@ -751,7 +751,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-16f";
+const HQ_BUILD="2026-12-16g";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1162,6 +1162,7 @@ function toast(msg){const h=$("#toastHost");h.innerHTML=`<div class="toast" role
 /* ---------- tabs ---------- */
 function tabsFor(){
   const t=tabsForBase();if(S.isClient||S.portalPreview)return t;
+  if(role()==="finance")return t; // view-only login: tasks, KRA and the working day are in Atraski HQ
   t.splice(t[0]&&["overview","today","desk","pipeline","shoots","attendance","delivery"].includes(t[0][0])?1:0,0,["todo","Today's to-do"]);
   t.splice(1,0,["cycle","Account cycle"]);
   if(role()!=="hr"&&mouBrands().length){const ci=t.findIndex(x=>x[0]==="calendar"||x[0]==="clients");t.splice(ci>=0?ci+1:t.length,0,["mou","MOU delivery"])}
@@ -1175,7 +1176,7 @@ function tabsForBase(){
   if(S.isClient||S.portalPreview)return clientTabs();
   const r=role(),me=S.me;
   if(r==="hr")return[["attendance","Active hours"],["perf","People performance"],["kra","KRA & KPI"],["handover","Hand-over"],["how","How work moves"]];
-  if(r==="finance")return[["delivery","Delivery check"],["bills","Bills"],["portal","Client portal"],["clients","Client output"],["kra","My KRA & KPI"],["how","How work moves"]];
+  if(r==="finance")return[["bills","Bills"],["delivery","Delivery check"],["sop","SOPs & policies"]];
   if(r==="ceo")return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["shoots","Shoot plan"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["bills","Bills"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["kra","KRA & KPI"],["setup","Clients & teams"],["portal","Client portal"],["how","How work moves"],["access","Team & access"]];
   if(r==="manager"&&isFO(me))return[["overview","Company"],["work","All work"],["clients","Client output"],["calendar","Content calendar"],["shoots","Shoot plan"],["pipeline","New wins"],["forms","Onboarding"],["links","Brand links"],["delivery","Delivery check"],["team","Team load"],["desk","Design desk"],["perf","Performance"],["attendance","Active hours"],["setup","Clients & teams"],["portal","Client portal"],["access","Team & access"],["how","How work moves"],["kra","KRA & KPI"]];
   if(r==="manager"){
@@ -2437,7 +2438,7 @@ const KRA_TEMPLATES={
   "_":[["Timely delivery","Share of tasks delivered by the due date","90%",40,"ontime"],["Quality","Work sent back for changes","2 or fewer",30,"sentback"],["Ownership","Tasks updated on HQ the same day","Always",30,""]]
 };
 function kraTemplate(dept){const base=(KRA_TEMPLATES[dept]||KRA_TEMPLATES._).map(x=>x.slice());const i=base.reduce((bi,x,j)=>x[3]>base[bi][3]?j:bi,0);base[i][3]-=10;base.push(["Work discipline","Logged in to HQ on time (by the office day start)","95%",10,"discipline"]);return base}
-const hasKra=n=>{const p=person(n);return!!p&&p.active!==false&&p.role!=="ceo"&&p.role!=="client"&&!["Leadership","Client"].includes(p.dept)};
+const hasKra=n=>{const p=person(n);return!!p&&p.active!==false&&p.role!=="ceo"&&p.role!=="client"&&p.role!=="finance"&&!["Leadership","Client"].includes(p.dept)}; // Finance KRAs are in Atraski HQ
 const canSetKra=n=>!!n&&S.canWrite&&hasKra(n)&&(role()==="ceo"||(role()==="hr"&&n!==S.me));
 function kraPeople(){
   const all=S.team.filter(p=>hasKra(p.name));
