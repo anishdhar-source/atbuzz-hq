@@ -1,0 +1,18 @@
+{
+  "name": "atbuzz-hq",
+  "version": "1.0.0",
+  "private": true,
+  "description": "At Buzz HQ work OS: Express + MongoDB server",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "copy": "node server/migrate.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": { "node": ">=20.19" },
+  "dependencies": {
+    "express": "^4.22.3",
+    "mongodb": "^7.10.0"
+  }
+}
