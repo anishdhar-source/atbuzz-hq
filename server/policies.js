@@ -144,6 +144,8 @@ async function canSeeTask(x, id) { const t = await x.byId("tasks", id); return !
 
 /* May this person do this action on this row? phase: "using" (the row as it is) or "check" (the row as it will be). */
 export async function allowed(x, table, action, row, phase = "using") {
+  /* Server actions run as the database owner (SECURITY DEFINER): access rules are skipped, triggers still run. */
+  if (x.sys) return true;
   const list = (POLICIES[table] || []).filter(p => p.on.includes(action));
   for (const p of list) {
     const f = phase === "check" ? (p.check || p.using) : p.using;

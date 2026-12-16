@@ -40,7 +40,7 @@ export async function queueClientEmail(x, client, kind, subject, body) {
   for (const p of x.people.filter(p => p.role === "client" && p.client === client && p.active !== false)) await queueEmail(x, p.name, kind, subject, body, null);
 }
 const clientRow = (x, name) => name == null ? null : x.db.collection("clients").findOne({ name });
-async function personTz(x, name) {
+export async function personTz(x, name) {
   const p = x.people.find(q => q.name === name);
   if (p?.timezone) return p.timezone;
   const o = p?.office != null ? await x.db.collection("offices").findOne({ name: p.office }) : null;

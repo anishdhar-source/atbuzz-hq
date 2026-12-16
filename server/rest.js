@@ -57,6 +57,8 @@ const like = (pat, flags) => new RegExp("^" + String(pat).replace(/[.+?^${}()|[\
 const cmp = (a, b) => (typeof a === "number" && typeof b === "number") ? a - b : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
 function test(table, row, [col, op, raw]) {
   const v = row[col];
+  /* not.<op>: Postgres NOT, so a null column stays out except for "not.is" */
+  if (String(op).startsWith("not.")) { const inner = op.slice(4); return (inner === "is" || v != null) && !test(table, row, [col, inner, raw]); }
   const val = ["in", "is", "ilike", "like", "cs"].includes(op) ? raw : coerce(table, col, raw);
   switch (op) {
     case "eq": return v != null && cmp(v, val) === 0;
