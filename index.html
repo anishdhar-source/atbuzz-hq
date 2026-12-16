@@ -751,7 +751,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-14m";
+const HQ_BUILD="2026-12-16a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1898,10 +1898,18 @@ function vRaised(){
   <section class="panel">${taskItems(list,"You haven't raised tasks for anyone else.")}</section>`;
 }
 function vDone(){
-  const done=S.tasks.filter(t=>t.owner===S.me&&t.status==="Done").sort((a,b)=>(b.doneOn||"").localeCompare(a.doneOn||""));
+  const all=S.tasks.filter(t=>t.owner===S.me&&t.status==="Done").sort((a,b)=>(b.doneOn||"").localeCompare(a.doneOn||""));
+  const f=S.doneF||{},dd=t=>t.doneOn||String(t.updatedAt||"").slice(0,10);
+  const done=all.filter(t=>(!f.from||dd(t)>=f.from)&&(!f.to||dd(t)<=f.to)&&(!f.client||t.client===f.client)&&(!f.by||t.raisedBy===f.by));
   const onTime=done.filter(t=>t.doneOn&&t.due&&t.doneOn<=t.due).length;
-  return`<div class="head"><div><div class="eyebrow">${esc(person(S.me)?.position||"")}</div><h1>What I delivered</h1><p>${done.length} tasks done · ${done.length?Math.round(onTime/done.length*100):0}% on or before the due date</p></div></div>
-  <section class="panel">${taskItems(done,"Finished tasks show up here.")}</section>`;
+  const clients=[...new Set(all.map(t=>t.client).filter(Boolean))].sort(),bys=[...new Set(all.map(t=>t.raisedBy).filter(Boolean))].sort();
+  const on=f.from||f.to||f.client||f.by;
+  return`<div class="head"><div><div class="eyebrow">${esc(person(S.me)?.position||"")}</div><h1>What I delivered</h1><p>${done.length} tasks done${on?` (of ${all.length})`:""} · ${done.length?Math.round(onTime/done.length*100):0}% on or before the due date</p></div></div>
+  <div class="filters" style="margin-bottom:12px"><label for="df-from" class="muted">From</label><input id="df-from" type="date" value="${esc(f.from||"")}"><label for="df-to" class="muted">To</label><input id="df-to" type="date" value="${esc(f.to||"")}">
+    <select id="df-client" aria-label="Client / project"><option value="">All clients / projects</option>${clients.map(c=>`<option ${c===f.client?"selected":""}>${esc(c)}</option>`).join("")}</select>
+    <select id="df-by" aria-label="Assigned by"><option value="">Anyone who assigned</option>${bys.map(c=>`<option value="${esc(c)}" ${c===f.by?"selected":""}>${esc(c===S.me?c+" (me)":c)}</option>`).join("")}</select>
+    ${on?`<button class="btn sm" data-dfclear="1">Clear filters</button>`:""}<span class="muted">${done.length} result${done.length===1?"":"s"}</span></div>
+  <section class="panel">${taskItems(done,on?"Nothing matches these filters.":"Finished tasks show up here.")}</section>`;
 }
 
 /* ===== HR: people performance ===== */
@@ -4915,7 +4923,7 @@ function cleanRich(html){
   const URLRX=/https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g;
   const walk=node=>{[...node.childNodes].forEach(ch=>{
     if(ch.nodeType===3){if(!ch.parentElement?.closest("a")&&URLRX.test(ch.nodeValue)){URLRX.lastIndex=0;const frag=doc.createDocumentFragment();let last=0,m;const txt=ch.nodeValue;
-      while((m=URLRX.exec(txt))){frag.append(txt.slice(last,m.index));const a=doc.createElement("a");a.setAttribute("href",m[0]);a.setAttribute("target","_blank");a.setAttribute("rel","noopener noreferrer");a.textContent=shortUrl(m[0]);frag.append(a);last=m.index+m[0].length}
+      while((m=URLRX.exec(txt))){frag.append(txt.slice(last,m.index));const a=doc.createElement("a");a.setAttribute("href",m[0]);a.setAttribute("target","_blank");a.setAttribute("rel","noopener noreferrer");a.textContent=m[0];frag.append(a);last=m.index+m[0].length}
       frag.append(txt.slice(last));ch.replaceWith(frag)}URLRX.lastIndex=0;return}
     if(ch.nodeType!==1){ch.remove();return}
     const tag=ch.tagName;
@@ -4925,14 +4933,16 @@ function cleanRich(html){
     if(tag==="IMG"){const u=rtUrl(ch.getAttribute("src"),true);if(!u){ch.remove();return}keep.src=u;keep.alt=(ch.getAttribute("alt")||"").slice(0,120);keep.loading="lazy"}
     [...ch.attributes].forEach(a=>ch.removeAttribute(a.name));
     Object.entries(keep).forEach(([k,v])=>ch.setAttribute(k,v));
-    if(tag==="A"&&keep.href){ch.setAttribute("target","_blank");ch.setAttribute("rel","noopener noreferrer")}
+    if(tag==="A"&&keep.href){ch.setAttribute("target","_blank");ch.setAttribute("rel","noopener noreferrer");
+      // old briefs stored a shortened label ("drive.google.com/…"): show the whole link so copying it works
+      const tx=ch.textContent.trim();if(/(…|\.\.\.)$/.test(tx)&&keep.href.replace(/^https?:\/\/(www\.)?/i,"").startsWith(tx.replace(/(…|\.\.\.)$/,"")))ch.textContent=keep.href}
     walk(ch)})};
   walk(doc.body);
   for(let i=0;i<3;i++)doc.body.querySelectorAll("b,strong,i,em,u,s,strike,a,p,div,li,h3,h4,blockquote,ul,ol").forEach(el=>{if(!el.textContent.replace(/\u00a0/g," ").trim()&&!el.querySelector("img,br"))el.remove()});
   return doc.body.innerHTML.replace(/(<p><br><\/p>\s*)+$/,"").replace(/^(\s*<p><br><\/p>)+/,"").trim();
 }
 const shortUrl=u=>{const l=u.replace(/^https?:\/\/(www\.)?/i,"");return l.length>52?l.slice(0,49)+"…":l};
-const linkifyBrief=t=>esc(t).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g,(m)=>{const raw=m.replace(/&amp;/g,"&");return`<a href="${m}" target="_blank" rel="noopener noreferrer" title="${m}">${esc(shortUrl(raw))}</a>`});
+const linkifyBrief=t=>esc(t).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g,(m)=>{const raw=m.replace(/&amp;/g,"&");return`<a href="${m}" target="_blank" rel="noopener noreferrer" title="${m}">${esc(raw)}</a>`});
 function plainBriefHtml(v){
   let t=String(v||"").replace(/\r/g,"").trim();if(!t)return"";
   // put each point on its own line: "1st Ref:", "2nd Ref Image:", "1." / "2)" and bullets that sit mid-line
@@ -4982,7 +4992,7 @@ function rtCmd(ed,cmd){
     if(!/^https?:\/\//i.test(url)&&!/^mailto:/i.test(url))url=/^[\w.-]+\.[a-z]{2,}/i.test(url)?"https://"+url:"";
     if(!url){toast("Paste a full link starting with https://");return}
     if(a){a.setAttribute("href",url);return}
-    if(sel.isCollapsed)document.execCommand("insertHTML",false,`<a href="${esc(url)}">${esc(shortUrl(url))}</a>&nbsp;`);else document.execCommand("createLink",false,url);
+    if(sel.isCollapsed)document.execCommand("insertHTML",false,`<a href="${esc(url)}">${esc(url)}</a>&nbsp;`);else document.execCommand("createLink",false,url);
   }
   else document.execCommand(cmd,false,null);
   rtSave(ed);
@@ -5801,6 +5811,7 @@ document.addEventListener("click",async e=>{
     if(await saveTask(t._id,patch,"updated "+changed.join(", "))){toast("Saved");closeDrawer()}else b.disabled=false;
     return;
   }
+  if(d.dfclear){S.doneF={};render();return}
   if(d.shootack||d.shootshot||d.shootdeliver){
     const t=S.tasks.find(x=>x._id===(d.shootack||d.shootshot||d.shootdeliver));if(!t||!canEditShoot(t))return;
     const sh={...(t.shoot||{})};let patch,txt;
@@ -5908,6 +5919,7 @@ document.addEventListener("change",async e=>{
   if(el.id==="desk-office"){S.deskOffice=el.value;render();return}
   if(el.id==="desk-month"){S.deskMonth=el.value;render();return}
   if(el.dataset.cap){if(blockedWrite())return;const v=el.value.trim();const {error}=await sb.rpc("set_capacity",{p_name:el.dataset.cap,p_units:v===""?null:+v});if(error){toast(errMsg(error,"Couldn't save capacity"));return}await loadTable("people");toast("Capacity saved");render();return}
+  if(["df-from","df-to","df-client","df-by"].includes(el.id)){S.doneF={...(S.doneF||{}),[el.id.slice(3)]:el.value};render();return}
   if(el.id==="perf-month"){S.perfMonth=el.value;render();return}
   if(el.id==="perf-dept"){S.perfDept=el.value;render();return}
   if(el.id==="del-month"){S.delMonth=el.value;render();return}
