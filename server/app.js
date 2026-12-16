@@ -1,25 +1,31 @@
-/* At Buzz HQ web server: the data API (and, from Phase 3, the app itself).
-   Phase 1: sign-in is not built yet, so every request counts as "nobody" and the rules give nobody any data. */
+/* At Buzz HQ web server: sign-in, the data API (and, from Phase 3, the app itself).
+   A request counts as the person whose session cookie it carries; without one it is "nobody" and gets no data. */
 import express from "express";
 import { MongoClient } from "mongodb";
 import { makeCtx } from "./ctx.js";
 import { runQuery, DbError } from "./rest.js";
 import { copyFromSupabase } from "./migrate.js";
 import { prepare } from "./constraints.js";
+import { makeAuth } from "./auth.js";
 
-export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify = async () => null, supabase = {} } = {}) {
+const COOKIE = "hq_session";
+const readCookie = req => { const m = String(req.headers.cookie || "").match(/(?:^|;\s*)hq_session=([0-9a-f]{64})/); return m ? m[1] : null; };
+
+export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify = null, supabase = {}, setupCode = "", appUrl = "" } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use((req, res, next) => { res.set({ "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Robots-Tag": "noindex, nofollow" }); next(); });
 
-  let ready = null;
+  let ready = null, auth = null;
   const connect = () => ready ??= (async () => {
     if (!client && !uri) throw new Error("MONGODB_URI is not set");
     const c = client || new MongoClient(uri, { serverSelectionTimeoutMS: 8000, maxPoolSize: 10 });
     if (!client) await c.connect();
     const db = c.db(dbName);
     await prepare(db);
+    auth = makeAuth(db, { setupCode, appUrl });
+    await auth.prepare();
     /* First start with the Supabase key present: copy the data once. */
     if (supabase.url && supabase.key && !(await db.collection("_meta").findOne({ _id: "copy" })))
       copyFromSupabase(db, { url: supabase.url, key: supabase.key }).catch(e => console.error(new Date().toISOString(), "copy failed:", e.message));
@@ -31,6 +37,44 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
   app.use("/api", api);
   api.use((req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
   api.use(express.json({ limit: "1mb" }));
+  /* Forms posted from another site are refused, so a page elsewhere can't act for a signed-in person. */
+  api.use((req, res, next) => {
+    if (req.method === "GET") return next();
+    const o = req.headers.origin;
+    if (o && o !== "null") { try { if (new URL(o).host !== req.headers.host) return res.status(403).json({ error: { message: "Not allowed from another site", code: "403" } }); } catch { return res.status(403).end(); } }
+    else if (!req.is("application/json")) return res.status(415).json({ error: { message: "Send JSON", code: "415" } });
+    next();
+  });
+  const who = identify || (async req => auth.whoIs(readCookie(req)));
+  const setCookie = (req, res, t) => res.cookie(COOKIE, t, { httpOnly: true, secure: req.secure, sameSite: "lax", path: "/", maxAge: 30 * 864e5 });
+  const send = (res, e) => {
+    if (e instanceof DbError) return res.status(e.status).json({ data: null, error: { message: e.message, code: e.code } });
+    console.error(new Date().toISOString(), e.message.replace(/mongodb(\+srv)?:\/\/\S+/g, "[address hidden]"));
+    res.status(503).json({ data: null, error: { message: "The database is not reachable right now. Try again in a minute.", code: "503" } });
+  };
+  const route = (path, fn) => api.post(path, async (req, res) => { try { const db = await connect(); await fn(req, res, db, req.body || {}); } catch (e) { send(res, e); } });
+  const signedIn = async (req, db) => { const email = await who(req, db); if (!email) throw new DbError("Sign in first", "AUTH", 401); return makeCtx(db, email); };
+  const begin = (req, res, t) => { setCookie(req, res, t); res.json({ ok: true }); };
+
+  api.get("/me", async (req, res) => {
+    try {
+      const db = await connect(), email = await who(req, db);
+      if (!email) return res.json({ me: null, setup: await auth.setupOpen() });
+      const x = await makeCtx(db, email);
+      res.json({ me: x.me ? { email, name: x.name, role: x.role, dept: x.dept, client: x.client || null } : null });
+    } catch (e) { send(res, e); }
+  });
+  route("/login", async (req, res, db, b) => begin(req, res, await auth.signIn(req.ip, b.email, b.password)));
+  route("/logout", async (req, res) => { await auth.close(readCookie(req)); res.clearCookie(COOKIE, { path: "/" }); res.json({ ok: true }); });
+  route("/send-link", async (req, res, db, b) => { await auth.sendSignInLink(req.ip, b.email); res.json({ ok: true }); });
+  route("/forgot", async (req, res, db, b) => { await auth.sendReset(req.ip, b.email); res.json({ ok: true }); });
+  route("/use-link", async (req, res, db, b) => begin(req, res, await auth.redeemSignIn(b.token)));
+  route("/reset", async (req, res, db, b) => begin(req, res, await auth.redeemReset(b.token, b.password)));
+  route("/password", async (req, res, db, b) => { const x = await signedIn(req, db); await auth.close(readCookie(req)); begin(req, res, await auth.changeOwn(x.email, b.password)); });
+  route("/setup", async (req, res, db, b) => begin(req, res, await auth.setup(req.ip, b.code, b.password)));
+  /* Team & access: status / create / reset / remove / invite (was the admin-users function). */
+  route("/logins", async (req, res, db, b) => res.json(await auth.admin(await signedIn(req, db), b)));
+
   api.get("/health", async (req, res) => {
     try { const db = await connect(); const copy = await db.collection("_meta").findOne({ _id: "copy" }); res.json({ ok: true, copied: copy ? copy.at : null }); }
     catch { res.status(503).json({ ok: false }); }
@@ -39,14 +83,10 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
   api.post("/rest", async (req, res) => {
     try {
       const db = await connect();
-      const x = await makeCtx(db, await identify(req, db));
+      const x = await makeCtx(db, await who(req, db));
       const r = await runQuery(x, req.body || {});
       res.json({ data: r.data, count: r.count, error: null });
-    } catch (e) {
-      if (e instanceof DbError) return res.status(e.status).json({ data: null, error: { message: e.message, code: e.code } });
-      console.error(new Date().toISOString(), "rest", e.message.replace(/mongodb(\+srv)?:\/\/\S+/g, "[address hidden]"));
-      res.status(503).json({ data: null, error: { message: "The database is not reachable right now. Try again in a minute.", code: "503" } });
-    }
+    } catch (e) { send(res, e); }
   });
   return app;
 }
