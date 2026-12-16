@@ -751,7 +751,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-16b";
+const HQ_BUILD="2026-12-16c";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -862,6 +862,8 @@ const isProduction=n=>person(n)?.dept==="Production";
 // position-based: whoever holds the position "Production Coordinator" runs all shoots
 const isProdCoord=n=>/^\s*production coordinator\s*$/i.test(person(n)?.position||"");
 const isShootTask=t=>t.dept==="Production"||t.type==="Shoot";
+// the task's owner, or someone added alongside them on a shoot
+const onTask=(t,n)=>!!n&&(t.owner===n||(t.helpers||[]).includes(n));
 // Shoots: raised by the Account Manager, delivered by Production. Only Production, the Operations Manager and the CEO change a shoot once raised.
 const shootOwner=()=>(S.team.filter(p=>p.dept==="Production"&&p.active!==false&&p.role!=="client").sort((a,b)=>a.name.localeCompare(b.name))[0])?.name||"";
 const canEditShoot=t=>!!S.me&&(role()==="ceo"||isOpsMgr(S.me)||isProduction(S.me)||(!!t&&shootAm(t)));
@@ -879,7 +881,7 @@ function shootPanel(t){
   const s=t.shoot||{},m=s.models||{},st=s.styling||{},mou=s.mou||{};
   const row=(l,v)=>v?`<div class="field"><label>${l}</label><div class="ro">${esc(v)}</div></div>`:"";
   const rowF=(l,v)=>v?`<div class="field full"><label>${l}</label><div class="ro" style="white-space:pre-wrap">${esc(v)}</div></div>`:"";
-  const link=(l,u)=>u?`<div class="field full"><label>${l}</label>${linkOut(u,"Open ↗")}</div>`:"";
+  const link=(l,u)=>u?`<div class="field full"><label>${l}</label>${linkOut(u,"Open")}</div>`:"";
   const edit=canEditShoot(t)&&!isDummy(t);
   const info=t.shoot?`<div class="form">${row("Shoot type",s.kind)}${row("Location",s.location)}${row("Call time",s.callTime?t12(s.callTime):"")}${rowF("Deliverables",s.deliverables)}${rowF("Concept / brief",s.concept)}${rowF("Key idea / theme",s.theme)}
     ${m.needed?row("Models",[m.count?m.count+" model"+(m.count>1?"s":""):"",m.gender,m.look].filter(Boolean).join(" · ")||"Yes"):row("Models","Not needed")}
@@ -895,7 +897,15 @@ function shootPanel(t){
     <div class="field" style="justify-content:flex-end"><button class="btn" data-shootshot="${esc(t._id)}">${s.shotOn?"Update shot date":"Mark shot"}</button></div>
     <div class="field full"><label for="sd-raw">Raw files (Drive link, Pictures and Videos folder)</label><input id="sd-raw" type="url" value="${esc(t.raw||"")}" placeholder="https://drive.google.com/…"></div>
     <div class="field full" style="flex-direction:row;justify-content:flex-end"><button class="btn primary" data-shootdeliver="${esc(t._id)}">Deliver: raw files handed over</button></div></div>`:"";
-  return`<div class="section-title">Shoot request</div>${info}${status}${acts}`;
+  const team=`<div class="field full" style="margin-top:10px"><label>On this shoot</label><div class="ro">${esc([t.owner||"—",...(t.helpers||[])].join(", "))}</div></div>`;
+  const cmt=`<div class="section-title">Comments</div><div id="scBox" class="muted" style="font-size:13px">Loading…</div>${S.canWrite&&!S.isClient&&!isDummy(t)?`<div class="form" style="margin-top:8px"><div class="field full"><label for="sc-body">Add a comment or review</label><textarea id="sc-body" maxlength="2000" style="min-height:60px" placeholder="Everyone at Atraski can see comments. They can't be edited or deleted."></textarea></div><div class="field full" style="flex-direction:row;justify-content:flex-end"><button class="btn" data-scadd="${esc(t.id)}">Post comment</button></div></div>`:""}`;
+  return`<div class="section-title">Shoot request</div>${team}${info}${status}${acts}${cmt}`;
+}
+async function loadShootComments(id){
+  const {data,error}=await sb.from("shoot_comments").select("*").eq("task_id",id).order("at");
+  const box=$("#scBox");if(!box)return;
+  if(error){box.textContent="Couldn't load comments.";return}
+  box.innerHTML=(data||[]).length?`<div class="hist">${data.map(c=>`<div class="hist-row"><span class="muted">${esc(histWhen(c.at))}</span><span><b style="font-weight:600">${esc(c.by_name)}</b><div style="white-space:pre-wrap;color:var(--ink)">${esc(c.body)}</div></span></div>`).join("")}</div>`:"No comments yet.";
 }
 
 /* ---------- data ---------- */
@@ -1172,10 +1182,11 @@ function tabsForBase(){
     const t=[["today","My team today"],["approvals","Approvals"],["work","Team work"]];
     if(isOps(me)||managerScope(me).clients.length)t.push(["calendar","Content calendar"]);
     if(reportClients().length)t.push(["clients","Client reports"]);
-    t.push(["team","Team load"]);if(isOps(me)&&!isFO(me)&&!isTech(me))t.push(["delivery","Delivery check"]);if(isOps(me)&&canSeeBills())t.push(["bills","Bills"]);if(isOps(me))t.push(["pipeline","New wins"]);if(isOpsMgr(me))t.push(["shoots","Shoot plan"]);if(canForms())t.push(["forms","Onboarding"]);if(canLinksTab())t.push(["links","Brand links"]);if(isOps(me))t.push(["desk","Design desk"],["setup","Clients & teams"],["access","Team & access"]);if(isOps(me)||S.clients.some(c=>isAmOf(c,me)))t.push(["portal","Client portal"]);if(isOps(me)||reportsTree(me).size>1)t.push(["attendance","Active hours"]);t.push(["kra",reportsTree(me).size>1?"KRA & KPI":"My KRA & KPI"]);t.push(["how","How work moves"]);return t;
+    t.push(["team","Team load"]);if(isOps(me)&&!isFO(me)&&!isTech(me))t.push(["delivery","Delivery check"]);if(isOps(me)&&canSeeBills())t.push(["bills","Bills"]);if(isOps(me))t.push(["pipeline","New wins"]);t.push(["shoots","Shoot plan"]);if(canForms())t.push(["forms","Onboarding"]);if(canLinksTab())t.push(["links","Brand links"]);if(isOps(me))t.push(["desk","Design desk"],["setup","Clients & teams"],["access","Team & access"]);if(isOps(me)||S.clients.some(c=>isAmOf(c,me)))t.push(["portal","Client portal"]);if(isOps(me)||reportsTree(me).size>1)t.push(["attendance","Active hours"]);t.push(["kra",reportsTree(me).size>1?"KRA & KPI":"My KRA & KPI"]);t.push(["how","How work moves"]);return t;
   }
   const prod=isProduction(me);
   const t=prod?[["shoots","Shoot plan"],["mine","My shoots"]]:[["mine","My tasks"]];
+  if(!prod)t.push(["shoots","Shoot plan"]);
   if(isCoord(me))t.unshift(["desk","Design desk"]);
   if(isBD(me))t.unshift(["pipeline","New wins"]);
   if(isCreative(me))t.push(["pieces","Design pieces"]);
@@ -1202,7 +1213,7 @@ const NAV_GROUPS=[["Work",["todo","overview","today","mine","shoots","approvals"
 function tabCounts(){
   const c={},r=role(),me=S.me;
   if(r==="manager"){const sc=managerScope(me);c.approvals=sc.tasks.filter(t=>t.status==="Internal review").length;c.work=sc.tasks.filter(isOpen).length}
-  if(r==="employee"){c.mine=S.tasks.filter(t=>t.owner===me&&isOpen(t)).length;c.pieces=S.posts.filter(p=>p.designer===me&&p.status!=="Published").length;c.raised=S.tasks.filter(t=>t.raisedBy===me&&t.owner!==me&&isOpen(t)).length}
+  if(r==="employee"){c.mine=S.tasks.filter(t=>onTask(t,me)&&isOpen(t)).length;c.pieces=S.posts.filter(p=>p.designer===me&&p.status!=="Published").length;c.raised=S.tasks.filter(t=>t.raisedBy===me&&t.owner!==me&&isOpen(t)).length}
   if(r==="ceo")c.work=S.tasks.filter(isOpen).length;
   {const n=fbOpen().filter(f=>{const cl=S.clients.find(x=>x.name===f.client);return r==="ceo"||isOps(me)||(cl&&isAmOf(cl,me))}).length;if(n){if(r==="ceo")c.overview=n;else c.today=n}}
   c.chat=chatUnread();
@@ -1876,7 +1887,7 @@ document.addEventListener("change",e=>{const c=e.target.closest?.("[data-tdtoggl
 document.addEventListener("keydown",e=>{if(e.target.id==="td-new"&&e.key==="Enter"){e.preventDefault();e.stopPropagation();tdAdd()}},true);
 function vMine(){
   const me=S.me,p=person(me);
-  const mine=S.tasks.filter(t=>t.owner===me&&isOpen(t)).sort(byUrgency);
+  const mine=S.tasks.filter(t=>onTask(t,me)&&isOpen(t)).sort(byUrgency);
   const waiting=mine.filter(t=>["Internal review","Client approval"].includes(t.status));
   const doing=mine.filter(t=>!waiting.includes(t));
   return`<div class="head"><div><div class="eyebrow">${esc(p?.position||"")} · ${esc(p?.office||"")}</div><h1>${esc(first(me))}'s ${isProduction(me)?"shoots":"tasks"}</h1><p>${doing.length} to do · ${waiting.length} waiting for approval · ${S.tasks.filter(t=>t.owner===me&&doneThisWeek(t)).length} done this week</p></div>${addBtn(isProduction(me)?"Plan a shoot":"Add my task")}</div>
@@ -2081,10 +2092,10 @@ function vShoots(){
   const upcoming=shoots.filter(t=>isOpen(t)).sort((a,b)=>(a.due||"9").localeCompare(b.due||"9"));
   const next7=upcoming.filter(t=>t.due&&t.due>=today&&t.due<=addDays(today,7)).length;
   return`<div class="head"><div><div class="eyebrow">${esc(person(S.me)?.position||"Production")}</div><h1>Shoot plan</h1><p>${upcoming.length} shoots coming up · ${next7} in the next 7 days${tree.size>1?" · includes your team's shoots":""}</p></div>
-  <div class="filters"><label for="s-month" class="muted">Month</label><select id="s-month">${months.map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select>${addBtn("Plan a shoot")}</div></div>
+  <div class="filters"><label for="s-month" class="muted">Month</label><select id="s-month">${months.map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select>${role()!=="employee"||isProduction(S.me)?addBtn("Plan a shoot"):""}</div></div>
   <div class="legend"><span><i style="background:var(--idle)"></i>Planned</span><span><i style="background:var(--pink)"></i>In progress</span><span><i style="background:var(--bad)"></i>Blocked</span><span><i style="background:var(--ok)"></i>Done</span></div>
   <div class="calendar">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="dh">${d}</div>`).join("")}${days.map(d=>{const k=iso(d),ts=shoots.filter(t=>t.due===k);return`<div class="d ${d.getMonth()!==mo-1?"out":""} ${k===today?"today":""}"><span class="dn">${d.getDate()}</span>${ts.map(t=>`<button class="pp ${cls(t)}" data-task="${esc(t._id)}" title="${esc(t.client+" · "+t.title)}">${esc(t.client)}: ${esc(t.title)}</button>`).join("")}</div>`}).join("")}</div>
-  <section class="panel"><header><h2>Upcoming shoots</h2><span class="muted">Account Managers raise shoots. Open one to confirm the date, mark it shot and hand over the raw files.</span></header>${upcoming.length?`<div class="scroll"><table><thead><tr><th>Shoot date</th><th>Client</th><th>Shoot</th><th>Brief</th><th>Who</th><th>Status</th><th>Flag</th></tr></thead><tbody>${upcoming.map(t=>`<tr class="click" data-task="${esc(t._id)}"><td class="num">${fmtD(t.due)}</td><td>${esc(t.client)}</td><td style="min-width:180px"><b style="font-weight:600">${esc(t.title)}</b>${t.remarks?`<div class="muted" style="font-size:12px">${esc(t.remarks)}</div>`:""}</td><td class="muted" style="min-width:200px">${esc(t.shoot?[t.shoot.kind,t.shoot.location,t.shoot.deliverables].filter(Boolean).join(" · "):String(t.brief||"").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").trim().slice(0,200))}</td><td>${esc(t.owner||"—")}<div class="muted" style="font-size:12px">by ${esc(t.raisedBy||"—")}</div></td><td>${statusChip(t.status)}${shootBadge(t)}</td><td>${flagChip(t)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No shoots planned yet. Press Plan a shoot to add one.</div>`}</section>`;
+  <section class="panel"><header><h2>Upcoming shoots</h2><span class="muted">Account Managers raise shoots and Production delivers them. Anyone can open a shoot to see it and add a comment.</span></header>${upcoming.length?`<div class="scroll"><table><thead><tr><th>Shoot date</th><th>Client</th><th>Shoot</th><th>Brief</th><th>Who</th><th>Status</th><th>Flag</th></tr></thead><tbody>${upcoming.map(t=>`<tr class="click" data-task="${esc(t._id)}"><td class="num">${fmtD(t.due)}</td><td>${esc(t.client)}</td><td style="min-width:180px"><b style="font-weight:600">${esc(t.title)}</b>${t.remarks?`<div class="muted" style="font-size:12px">${esc(t.remarks)}</div>`:""}</td><td class="muted" style="min-width:200px">${esc(t.shoot?[t.shoot.kind,t.shoot.location,t.shoot.deliverables].filter(Boolean).join(" · "):String(t.brief||"").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").trim().slice(0,200))}</td><td>${esc([t.owner||"—",...(t.helpers||[])].join(", "))}<div class="muted" style="font-size:12px">by ${esc(t.raisedBy||"—")}</div></td><td>${statusChip(t.status)}${shootBadge(t)}</td><td>${flagChip(t)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No shoots planned yet. Press Plan a shoot to add one.</div>`}</section>`;
 }
 
 /* ===== Design desk (coordinator allocates design work, daily and for the month) ===== */
@@ -5104,7 +5115,7 @@ function canReassign(t){
 }
 const histStamp=at=>{const d=new Date(at);return isNaN(d)?String(at||""):`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
 const histWhen=at=>{const d=new Date(at);return isNaN(d)?"":d.toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hour12:true})};
-const H_FIELD={title:"title",brief:"brief",client:"client",dept:"department",type:"type",due:"due date",priority:"priority",ref:"reference link",remarks:"remarks",output:"output",feedback:"feedback",revision:"revision round",post_date:"post date",approved_by:"approved by",platform:"platform",size:"size",count:"count",caption:"caption",text_on:"text on creative",raw:"raw files",duration:"duration",music:"music",subtitles:"subtitles",vo:"voice-over",backup:"backup",qc_by:"quality check by",client_hidden:"hidden from client",done_on:"done date"};
+const H_FIELD={helpers:"people on the shoot",title:"title",brief:"brief",client:"client",dept:"department",type:"type",due:"due date",priority:"priority",ref:"reference link",remarks:"remarks",output:"output",feedback:"feedback",revision:"revision round",post_date:"post date",approved_by:"approved by",platform:"platform",size:"size",count:"count",caption:"caption",text_on:"text on creative",raw:"raw files",duration:"duration",music:"music",subtitles:"subtitles",vo:"voice-over",backup:"backup",qc_by:"quality check by",client_hidden:"hidden from client",done_on:"done date"};
 function histText(h){
   const v=x=>x==null||x===""?"—":String(x).length>80?String(x).slice(0,80)+"…":String(x);
   const note=h.note?` <span class="muted">· “${esc(h.note)}”</span>`:"";
@@ -5131,8 +5142,25 @@ async function loadAway(){
   const {data}=await sb.from("task_history").select("task_id,task_title,at,actor,new_value,note").in("action",["reassign","unassign"]).eq("old_value",S.me).neq("actor",S.me).gte("at",new Date(Date.now()-7*864e5).toISOString()).order("at",{ascending:false}).limit(20);
   S.awayFromMe=data||[];try{updateBell()}catch(_){}
 }
+function openShootTeam(t){
+  const cur=[t.owner,...(t.helpers||[])].filter(Boolean);
+  const ppl=S.team.filter(p=>p.active!==false&&p.role!=="client").sort((a,b)=>(a.dept||"").localeCompare(b.dept||"")||a.name.localeCompare(b.name));
+  const depts=[...new Set(ppl.map(p=>p.dept||"Other"))];
+  const host=document.createElement("div");host.id="reassignHost";
+  host.innerHTML=`<div class="scrim" data-reclose="1" style="z-index:40"></div><div class="bmodal" role="dialog" aria-modal="true" aria-labelledby="rah" style="z-index:41;max-width:520px;height:auto;max-height:calc(100vh - 32px)">
+   <header><div><div class="eyebrow">${esc(t.id)} · ${esc(t.client||"")}</div><h2 id="rah" style="margin-top:4px">Who is on this shoot: ${esc(t.title)}</h2><div class="muted">Now: ${esc(cur.join(", ")||"nobody")}</div></div><button class="btn ghost" data-reclose="1" aria-label="Close">✕</button></header>
+   <div class="content" style="display:flex;flex-direction:column;gap:12px;padding:16px 20px;overflow:auto">
+    <div class="field"><label>What to do</label><label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="radio" name="st-mode" value="add" checked> Add people alongside ${esc(first(t.owner||"")||"the current person")} (they keep the shoot)</label><label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="radio" name="st-mode" value="replace"> Replace: the first person you pick leads, the others support</label></div>
+    <div class="field"><label>Pick up to 3 people <span class="muted" id="st-count"></span></label><div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px">${depts.map(d=>`<div class="muted" style="font-size:11.5px;margin:6px 0 2px;text-transform:uppercase;letter-spacing:.04em">${esc(d)}</div>${ppl.filter(p=>(p.dept||"Other")===d).map(p=>`<label style="display:flex;gap:8px;align-items:center;font-size:13.5px;padding:2px 0"><input type="checkbox" data-stp="${esc(p.name)}"> ${esc(p.name)}${p.position?` <span class="muted">· ${esc(p.position)}</span>`:""}${cur.includes(p.name)?` <span class="chip">on it</span>`:""}</label>`).join("")}`).join("")}</div></div>
+    <div class="field"><label for="ra-note">Why (optional, everyone added sees it)</label><input id="ra-note" maxlength="300" placeholder="e.g. Ravi shoots, Renu edits the reels"></div>
+    <div class="notice" style="font-size:12.5px">Everyone added gets the shoot in My tasks with an alert. Who added or replaced whom, and when, is saved in the change history.</div>
+   </div>
+   <footer style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line)"><button class="btn" data-reclose="1">Cancel</button><button class="btn primary" data-shteamsave="${esc(t._id)}">Save</button></footer></div>`;
+  document.body.appendChild(host);
+}
 function openReassign(id){
   const t=S.tasks.find(x=>x._id===id);if(!t)return;
+  if(isShootTask(t)){openShootTeam(t);return}
   const ppl=S.team.filter(p=>p.active!==false&&p.role!=="client"&&p.name!==t.owner).sort((a,b)=>(a.dept||"").localeCompare(b.dept||"")||a.name.localeCompare(b.name));
   const depts=[...new Set(ppl.map(p=>p.dept||"Other"))];
   const host=document.createElement("div");host.id="reassignHost";
@@ -5147,10 +5175,16 @@ function openReassign(id){
   document.body.appendChild(host);setTimeout(()=>$("#ra-to")?.focus(),30);
 }
 document.addEventListener("click",async e=>{
-  const b=e.target.closest?.("[data-histtask],[data-reassign],[data-reclose],[data-resave],[data-histmore]");if(!b)return;e.preventDefault();e.stopPropagation();const d=b.dataset;
+  const b=e.target.closest?.("[data-histtask],[data-reassign],[data-reclose],[data-resave],[data-histmore],[data-shteamsave]");if(!b)return;e.preventDefault();e.stopPropagation();const d=b.dataset;
   if(d.histtask){if($("#histBox")?.innerHTML.trim()){$("#histBox").innerHTML="";return}showTaskHistory(d.histtask);return}
   if(d.reassign){openReassign(d.reassign);return}
   if(d.reclose){$("#reassignHost")?.remove();return}
+  if(d.shteamsave){const t=S.tasks.find(x=>x._id===d.shteamsave);if(!t)return;
+    const picked=[...document.querySelectorAll("#reassignHost [data-stp]:checked")].sort((a,b)=>(+a.dataset.at||0)-(+b.dataset.at||0)).map(x=>x.dataset.stp),mode=document.querySelector('#reassignHost input[name="st-mode"]:checked')?.value||"add",note=$("#ra-note").value.trim();
+    if(!picked.length){toast("Pick at least one person");return}if(picked.length>3){toast("Pick up to 3 people");return}
+    b.disabled=true;const {data,error}=await sb.rpc("assign_shoot_team",{p_id:t.id,p_people:picked,p_mode:mode,p_note:note||null});
+    if(error){b.disabled=false;toast(errMsg(error,"Couldn't save"));return}
+    if(data)applyRow("tasks",data);$("#reassignHost")?.remove();toast(`${t.id}: ${[data?.owner,...(data?.helpers||[])].filter(Boolean).join(", ")}`);openTask(t._id);render();return}
   if(d.histmore){S.histLimit=(S.histLimit||200)+200;loadHistory();return}
   if(d.resave){const to=$("#ra-to").value,note=$("#ra-note").value.trim(),t=S.tasks.find(x=>x._id===d.resave);if(!to){toast("Pick who gets it");$("#ra-to").focus();return}
     b.disabled=true;b.textContent="Reassigning…";
@@ -5159,6 +5193,7 @@ document.addEventListener("click",async e=>{
     if(data)applyRow("tasks",data);$("#reassignHost")?.remove();toast(`${t.id} is now with ${to}`);
     if(S.tasks.find(x=>x._id===d.resave))openTask(d.resave);else closeDrawer();render();return}
 },true);
+document.addEventListener("change",e=>{const x=e.target;if(!x.dataset?.stp)return;x.dataset.at=Date.now();const all=[...document.querySelectorAll("#reassignHost [data-stp]:checked")];if(all.length>3){x.checked=false;toast("Up to 3 people");return}const c=$("#st-count");if(c)c.textContent=all.length?`· ${all.length} picked`:""});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#reassignHost")){e.stopPropagation();$("#reassignHost").remove()}},true);
 async function loadHistory(){
   const f=S.histF||{};let q=sb.from("task_history").select("*").order("at",{ascending:false}).limit(S.histLimit||200);
@@ -5398,6 +5433,7 @@ function openTask(id,opts={}){
   if(opts.block&&$("#d-status")&&[...$("#d-status").options].some(o=>o.value==="Blocked"))$("#d-status").value="Blocked";
   (focusEl||$(".drawer .btn.ghost")).focus();
   document.querySelectorAll(".drawer .brief-card").forEach(markLong);
+  if(isShootTask(t)&&!isDummy(t)&&!S.isClient)loadShootComments(t.id);
 }
 function approvalMsgs(p){
   const when=fmtD(p.date)+(p.postTime?` at ${t12(p.postTime)}`:""),what=[p.platform,p.format].filter(Boolean).join(" "),cap=String(p.caption||"").trim().slice(0,140);
@@ -5486,6 +5522,8 @@ function openNew(){
       <div class="field full"><label for="s-props">Props</label><input id="s-props" maxlength="300"></div>
       <div class="field full"><label for="s-setup">Set-up / background</label><input id="s-setup" maxlength="300"></div>
       <div class="field full"><label for="s-special">Special requirements</label><input id="s-special" maxlength="300"></div>
+      <div class="field"><label for="s-h1">Also on this shoot (optional)</label><select id="s-h1"><option value="">Nobody else</option>${deliveryTeam().map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join("")}</select></div>
+      <div class="field"><label for="s-h2">And</label><select id="s-h2"><option value="">Nobody else</option>${deliveryTeam().map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join("")}</select></div>
       <div class="field full"><label for="s-mood">Approved moodboard (Drive link) *</label><input id="s-mood" type="url" placeholder="https://drive.google.com/… approved by the client"></div>
       <div class="field"><label for="s-moum">Models in the MOU? *</label><select id="s-moum"><option value="">Pick one</option><option>Included</option><option>Not included: client pays</option><option>Not needed</option></select></div>
       <div class="field"><label for="s-moup">Props in the MOU? *</label><select id="s-moup"><option value="">Pick one</option><option>Included</option><option>Not included: client pays</option><option>Not needed</option></select></div>
@@ -5871,6 +5909,9 @@ document.addEventListener("click",async e=>{
     return;
   }
   if(d.dfclear){S.doneF={};render();return}
+  if(d.scadd){if(blockedWrite())return;const body=($("#sc-body")?.value||"").trim();if(!body){toast("Type your comment");$("#sc-body")?.focus();return}if(hasMedia(body)){openLinkBox(null,"Pictures and videos can't be saved in HQ.");return}
+    b.disabled=true;const {error}=await sb.from("shoot_comments").insert({task_id:d.scadd,body,by_name:S.me});b.disabled=false;
+    if(error){toast(errMsg(error,"Couldn't post the comment"));return}$("#sc-body").value="";toast("Comment posted");loadShootComments(d.scadd);return}
   if(d.shootack||d.shootshot||d.shootdeliver){
     const t=S.tasks.find(x=>x._id===(d.shootack||d.shootshot||d.shootdeliver));if(!t||!canEditShoot(t))return;
     const sh={...(t.shoot||{})};let patch,txt;
@@ -5932,7 +5973,7 @@ document.addEventListener("click",async e=>{
     if(blockedWrite())return;
     b.disabled=true;
     if(owner&&DESK_DEPTS.includes(dept)&&owner!==S.me)body.log[0].text=`assigned it to ${owner}`;
-    if(shoot){body.dept="Production";body.type="Shoot";body.owner=owner;body.shoot=shoot;if(!body.ref)body.ref=shoot.moodboard;body.log[0].text=`raised a shoot request for ${fmtD(body.due)}${shoot.shortNotice?" (short notice, approved by "+shoot.approvedBy+")":""}`}
+    if(shoot){body.dept="Production";body.type="Shoot";body.owner=owner;body.shoot=shoot;body.helpers=[...new Set([$("#s-h1")?.value,$("#s-h2")?.value].filter(x=>x&&x!==owner))];if(!body.ref)body.ref=shoot.moodboard;body.log[0].text=`raised a shoot request for ${fmtD(body.due)}${shoot.shortNotice?" (short notice, approved by "+shoot.approvedBy+")":""}`}
     const {error,row}=await insertTask(body);
     if(error){b.disabled=false;toast(errMsg(error,"Couldn't add the task."));return}
     if(shoot&&shoot.models.needed){
@@ -6306,7 +6347,7 @@ function lastSeen(){return store(seenKey())||new Date(Date.now()-3*864e5).toISOS
 function notifItems(){
   const me=S.me,mgr=role()!=="employee",out=[];
   for(const t of S.tasks){
-    const mine=t.owner===me,raised=t.raisedBy===me,amOf=mgr&&t.am===me,desk=isCoord(me)&&isDesk(t)&&(!t.owner||t.status==="Internal review");
+    const mine=onTask(t,me),raised=t.raisedBy===me,amOf=mgr&&t.am===me,desk=isCoord(me)&&isDesk(t)&&(!t.owner||t.status==="Internal review");
     if(!mine&&!raised&&!amOf&&!desk)continue;
     for(const l of (t.log||[])){
       if(!l||l.by===me||/Imported from/.test(l.text||""))continue;
