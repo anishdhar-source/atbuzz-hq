@@ -752,7 +752,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-16k";
+const HQ_BUILD="2026-12-16l";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -2150,7 +2150,10 @@ const DEFAULT_CAP=25;
 // planning lead time: content approved / design delivered at least this many days before it goes live (CEO sets it; 3 to start, 10 later)
 const leadDays=()=>{const v=+((S.appSettings||[]).find(x=>x._id==="lead_days")?.value);return[3,5,7,10].includes(v)?v:3};
 const minDesignDue=()=>addDays(todayISO(),leadDays());
-const SCOPE_TYPES=["Static","Carousel","Reel","Story","Motion","Banner / ad creative"];
+const MIXED="Mixed (any format)";
+const SCOPE_TYPES=["Static","Carousel","Reel","Story","Motion","Banner / ad creative",MIXED];
+/* A brand with a plain total ("15 a month, any mix") counts every post or design piece that has no target of its own toward MIXED. */
+const mixKey=(k,sc)=>k&&k!==MIXED&&SCOPE_TYPES.includes(k)&&!(+(sc||{})[k]>0)&&+(sc||{})[MIXED]>0?MIXED:k;
 // MOU items made outside Design / Video Editing (not counted as calendar content volume)
 const SERVICE_TYPES=["LinkedIn post","Shoot","Blog / article","Ads report","Influencer","Website update"];
 const MOU_TYPES=[...SCOPE_TYPES,...SERVICE_TYPES];
@@ -2347,7 +2350,7 @@ function openScope(name){
   const s=c.scope||{};
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dsc" style="width:min(460px,100%)">
   <header><div><div class="eyebrow">Monthly scope</div><h2 id="dsc" style="margin-top:4px">${esc(name)}</h2><div class="muted">What the client gets each month. The Design desk plans against it.</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
-  <div class="content"><div class="form">${MOU_TYPES.map(k=>`<div class="field"><label for="sc-${slug(k)}">${esc(k)} <span class="muted" style="font-weight:400">· ${esc(MOU_DEPT[k])}</span></label><input id="sc-${slug(k)}" data-sk="${esc(k)}" type="number" min="0" max="500" value="${+s[k]||""}" placeholder="0"></div>`).join("")}</div></div>
+  <div class="content"><div class="form">${MOU_TYPES.map(k=>`<div class="field"><label for="sc-${slug(k)}">${esc(k)} <span class="muted" style="font-weight:400">· ${k===MIXED?"Design + Video":esc(MOU_DEPT[k])}</span></label><input id="sc-${slug(k)}" data-sk="${esc(k)}" type="number" min="0" max="500" value="${+s[k]||""}" placeholder="0"></div>`).join("")}</div></div>
   <footer><button class="btn" data-close="1">Cancel</button><button class="btn primary" data-savescope="${esc(name)}">Save</button></footer></aside>`;
 }
 
@@ -3016,17 +3019,17 @@ function mouProgress(scope,posts,tasks,inM){
   const sc=scope||{},keys=MOU_TYPES.filter(k=>+sc[k]>0),out={};
   for(const k of MOU_TYPES)out[k]={target:+sc[k]||0,live:0,made:0,planned:0};
   const pmap=new Map(posts.map(p=>[p._id??p.id,p])),isLive=p=>p.status==="Published"&&!!p.url;
-  for(const p of posts){if(!inM(p.date))continue;const k=p.platform==="LinkedIn"?"LinkedIn post":MOU_FMT(p.format);if(!k||k==="Banner / ad creative")continue;out[k].planned++;if(isLive(p)){out[k].live++;out[k].made++}}
-  for(const t of tasks){const pid=t.postId??t.post_id,lp=pid&&pmap.get(pid);if(lp&&isLive(lp))continue;const k=mouTaskKey(t);if(!k)continue;
+  for(const p of posts){if(!inM(p.date))continue;const k0=p.platform==="LinkedIn"?"LinkedIn post":MOU_FMT(p.format);if(!k0||k0==="Banner / ad creative")continue;const k=mixKey(k0,sc);out[k].planned++;if(isLive(p)){out[k].live++;out[k].made++}}
+  for(const t of tasks){const pid=t.postId??t.post_id,lp=pid&&pmap.get(pid);if(lp&&isLive(lp))continue;const k=mixKey(mouTaskKey(t),sc);if(!k)continue;
     const content=SCOPE_TYPES.includes(k);
     if(t.status==="Done"){if(inM(t.doneOn||t.done_on)){out[k].made++;if(!content)out[k].live++;if(!lp)out[k].planned++}}else if(!lp&&inM(t.due))out[k].planned++}
   const sum=f=>keys.reduce((a,k)=>a+Math.min(out[k][f],out[k].target),0),target=keys.reduce((a,k)=>a+out[k].target,0),live=sum("live"),made=sum("made");
   return{rows:out,keys,target,live,made,extra:MOU_TYPES.filter(k=>!keys.includes(k)&&out[k].live).map(k=>[k,out[k].live]),pct:target?Math.round(live/target*100):null};
 }
-const MOU_DEPT={"Static":"Design","Carousel":"Design","Story":"Design","Banner / ad creative":"Design","Reel":"Video Editing","Motion":"Video Editing","LinkedIn post":"Account Manager","Shoot":"Production","Blog / article":"SEO","Ads report":"Performance Marketing","Influencer":"Influencer Marketing","Website update":"Website"};
+const MOU_DEPT={"Static":"Design","Carousel":"Design","Story":"Design","Banner / ad creative":"Design","Reel":"Video Editing","Motion":"Video Editing","LinkedIn post":"Account Manager","Shoot":"Production","Blog / article":"SEO","Ads report":"Performance Marketing","Influencer":"Influencer Marketing","Website update":"Website",[MIXED]:"Design"};
 const MOU_DEPTS=[...new Set(Object.values(MOU_DEPT))];
 // Design / Video Editing make content; the Account Manager delivers (posts) it, plus LinkedIn posts. Production delivers shoots
-const mouInDept=(k,d)=>!d||MOU_DEPT[k]===d||(d==="Account Manager"&&SCOPE_TYPES.includes(k));
+const mouInDept=(k,d)=>!d||MOU_DEPT[k]===d||(k===MIXED&&d==="Video Editing")||(d==="Account Manager"&&SCOPE_TYPES.includes(k));
 const mouDeptScope=(sc,d)=>d?Object.fromEntries(Object.entries(sc||{}).filter(([k])=>mouInDept(k,d))):sc;
 const mouChipCls=(l,t,pace)=>l>=t?"ok":l>=t*pace?"info":"warn";
 function mouBrands(){
