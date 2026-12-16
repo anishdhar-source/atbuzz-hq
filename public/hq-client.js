@@ -120,7 +120,7 @@
           const { status, json } = await api(path, (opts && opts.body) || {});
           if (status >= 400 || (json && json.error && json.data === null)) {
             const message = errOf(status, json).message;
-            return { data: null, error: { message, context: { json: async () => ({ error: message }) } } };
+            return { data: null, error: { message, context: { json: async () => (json && typeof json.error === "string" ? json : { error: message }) } } };
           }
           return { data: json, error: null };
         },

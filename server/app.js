@@ -13,11 +13,15 @@ import { RPC } from "./rpc.js";
 import { bus } from "./live.js";
 import { allowed } from "./policies.js";
 import { PK } from "./rest.js";
+import { jobsConfig, FnError, sendEmails, dailyDigest, checkPosts, syncPunches, emailReport, tick } from "./jobs.js";
+import { fetchCalendar, SheetError } from "./sheet.js";
+import { timingSafeEqual, createHash } from "node:crypto";
 
 const COOKIE = "hq_session";
 const readCookie = req => { const m = String(req.headers.cookie || "").match(/(?:^|;\s*)hq_session=([0-9a-f]{64})/); return m ? m[1] : null; };
 
-export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify = null, supabase = {}, setupCode = "", appUrl = "" } = {}) {
+export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify = null, supabase = {}, setupCode = "", appUrl = "", jobs = null } = {}) {
+  const cfg = jobs || jobsConfig({ APP_URL: appUrl });
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
@@ -79,15 +83,17 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
   });
   route("/login", async (req, res, db, b) => begin(req, res, await auth.signIn(req.ip, b.email, b.password)));
   route("/logout", async (req, res) => { await auth.close(readCookie(req)); res.clearCookie(COOKIE, { path: "/" }); res.json({ ok: true }); });
-  route("/send-link", async (req, res, db, b) => { await auth.sendSignInLink(req.ip, b.email); res.json({ ok: true }); });
-  route("/forgot", async (req, res, db, b) => { await auth.sendReset(req.ip, b.email); res.json({ ok: true }); });
+  /* sign-in and password emails go out straight away, not at the next 5-minute run */
+  const mailNow = db => { sendEmails(db, cfg, { accountOnly: !cfg.schedule }).catch(e => console.error(new Date().toISOString(), "email", e.message)); };
+  route("/send-link", async (req, res, db, b) => { await auth.sendSignInLink(req.ip, b.email); mailNow(db); res.json({ ok: true }); });
+  route("/forgot", async (req, res, db, b) => { await auth.sendReset(req.ip, b.email); mailNow(db); res.json({ ok: true }); });
   route("/use-link", async (req, res, db, b) => begin(req, res, await auth.redeemSignIn(b.token)));
   route("/link-who", async (req, res, db, b) => res.json({ email: await auth.peekReset(b.token) }));
   route("/reset", async (req, res, db, b) => begin(req, res, await auth.redeemReset(b.token, b.password)));
   route("/password", async (req, res, db, b) => { const x = await signedIn(req, db); await auth.close(readCookie(req)); begin(req, res, await auth.changeOwn(x.email, b.password)); });
   route("/setup", async (req, res, db, b) => begin(req, res, await auth.setup(req.ip, b.code, b.password)));
   /* Team & access: status / create / reset / remove / invite (was the admin-users function). */
-  route("/logins", async (req, res, db, b) => res.json(await auth.admin(await signedIn(req, db), b)));
+  route("/logins", async (req, res, db, b) => { const r = await auth.admin(await signedIn(req, db), b); if (["invite", "reset"].includes(b.action)) mailNow(db); res.json(r); });
 
   /* Server actions (was supabase .rpc): POST /api/rpc/<name> with the same named arguments. */
   api.post("/rpc/:name", async (req, res) => {
@@ -130,8 +136,41 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
     req.on("close", () => { bus.off("change", onChange); clearInterval(ping); });
   });
 
-  /* The old edge functions (calendar import, live-post check, digest and report emails) move over in Phase 4. */
-  api.post("/fn/:name", (req, res) => res.status(501).json({ data: null, error: { message: "This feature moves to the new server in the next step. Use the current HQ link for it until then.", code: "501" } }));
+  /* The old edge functions: calendar import, live-post check, digest and report emails, punch sync.
+     Same request and answer shapes as before; errors come back as { error: "..." } with a status. */
+  const FN = {
+    "calendar-fetch": async (x, b) => { if (!x.staff) throw new FnError(403, { error: "Only team logins can import calendars" }); return { sheets: await fetchCalendar(b.url, cfg.fetch) }; },
+    "check-posts": (x, b, db) => checkPosts(db, cfg, x, b),
+    "daily-digest": (x, b, db) => dailyDigest(db, cfg, x, b),
+    "email-report": (x, b, db) => emailReport(db, cfg, x, b),
+    "sync-punches": (x, b, db) => syncPunches(db, cfg, x),
+  };
+  api.post("/fn/:name", async (req, res) => {
+    try {
+      const fn = Object.hasOwn(FN, req.params.name) ? FN[req.params.name] : null;
+      if (!fn) return res.status(404).json({ error: "Unknown function" });
+      const db = await connect(), x = await signedIn(req, db);
+      res.json(await fn(x, req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {}, db));
+    } catch (e) {
+      if (e instanceof FnError) return res.status(e.status).json(e.body);
+      if (e instanceof SheetError) return res.status(e.status).json({ code: e.code, error: e.message });
+      if (e instanceof DbError) return res.status(e.status).json({ error: e.message });
+      send(res, e);
+    }
+  });
+
+  /* The schedule. JOBS=on runs it inside the server every minute; Hostinger's cron can also call
+     POST /api/cron with the header x-cron-secret (CRON_SECRET, 32+ characters) in case the app sleeps. Each run happens once either way. */
+  const digest = v => createHash("sha256").update(String(v)).digest();
+  api.post("/cron", async (req, res) => {
+    const got = req.headers["x-cron-secret"];
+    if (cfg.cronSecret.length < 32 || !got || !timingSafeEqual(digest(got), digest(cfg.cronSecret))) return res.status(401).json({ error: "Not allowed" });
+    try { res.json({ ran: await tick(await connect(), cfg) }); } catch (e) { send(res, e); }
+  });
+  if (cfg.schedule) {
+    const beat = () => connect().then(db => tick(db, cfg)).catch(e => console.error(new Date().toISOString(), "schedule", e.message));
+    setTimeout(beat, 15e3).unref(); setInterval(beat, 60e3).unref();
+  }
 
   api.get("/health", async (req, res) => {
     try { const db = await connect(); const copy = await db.collection("_meta").findOne({ _id: "copy" }); res.json({ ok: true, copied: copy ? copy.at : null }); }
