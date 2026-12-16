@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { MongoClient } from "mongodb";
 import { makeCtx } from "../server/ctx.js";
 import { runQuery, keyOf } from "../server/rest.js";
+import { prepare } from "../server/constraints.js";
 
 const uri = process.env.MONGO_TEST_URI || "mongodb://127.0.0.1:27017";
 let client, db;
@@ -52,6 +53,7 @@ const ids = r => r.data.map(x => x.id ?? x.task_id ?? x.name).sort();
 before(async () => {
   client = new MongoClient(uri); await client.connect();
   db = client.db("atbuzz_test_" + process.pid);
+  await prepare(db);
   for (const [t, rows] of Object.entries(SEED)) if (rows.length) await db.collection(t).insertMany(rows.map(r => ({ ...r, _id: keyOf(t, r) })));
 });
 after(async () => { await db.dropDatabase(); await client.close(); });
@@ -95,8 +97,9 @@ test("tasks: changes are limited, and refused rows are skipped silently", async 
   assert.equal((await q("Renu Mawri", { table: "tasks", op: "delete", filters: [["id", "eq", "t1"]] })).count, 0);
 });
 test("task history follows the task, plus your own reassignments", async () => {
-  assert.deepEqual((await q("Renu Mawri", { table: "task_history", op: "select" })).data.map(h => h.id), [1]);
-  assert.equal((await q("Amit Negi", { table: "task_history", op: "select" })).data.length, 2);
+  assert.deepEqual((await q("Renu Mawri", { table: "task_history", op: "select", filters: [["task_id", "eq", "t2"]] })).data.map(h => h.id), [1]);
+  assert.equal((await q("Amit Negi", { table: "task_history", op: "select", filters: [["task_id", "eq", "t2"]] })).data.length, 2);
+  assert.equal((await q("Ravi Shoot", { table: "task_history", op: "select", filters: [["task_id", "eq", "t1"]] })).data.length, 0);
 });
 test("brand links: AM of the brand and anyone mapped to it", async () => {
   assert.deepEqual(ids(await q("Amit Negi", { table: "client_links", op: "select" })).length, 1);

@@ -15,7 +15,7 @@ export async function makeCtx(db, email) {
   const byId = (t, id) => once(t + ":" + id, () => C(t).findOne({ _id: String(id) }));
 
   const x = {
-    db, me, name, role, dept, email: e, people,
+    db, me, name, role, dept, email: e, people, flags: {},
     staff: !!name && role !== "client",
     admin: role === "ceo" || role === "ops",
     client: role === "client" ? me.client ?? null : null,

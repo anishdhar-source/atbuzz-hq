@@ -5,6 +5,7 @@
    Each run replaces the copy with a fresh one, so it can be run again right before the switch.
    The CRM tables are not copied: the CRM stays on Supabase. */
 import { TABLES, PK, coerce, keyOf } from "./rest.js";
+import { prepare } from "./constraints.js";
 
 const PAGE = 1000;
 async function pull(url, key, table) {
@@ -38,6 +39,7 @@ export async function copyFromSupabase(db, { url, key, log = console.log } = {})
     }
     report[t] = docs.length; log(`${t}: ${docs.length}`);
   }
+  await prepare(db); /* the swapped-in copies need their unique keys again */
   await db.collection("_meta").updateOne({ _id: "copy" }, { $set: { at: new Date().toISOString(), rows: report } }, { upsert: true });
   return report;
 }

@@ -11,7 +11,10 @@ export const PK = SCHEMA._pk;
 export const TABLES = Object.keys(PK);
 const COLS = Object.fromEntries(TABLES.map(t => [t, Object.fromEntries(SCHEMA[t].map(([n, type, def, nullable]) => [n, { type, def, nullable }]))]));
 
-export class DbError extends Error { constructor(message, code = "42501", status = 400) { super(message); this.code = code; this.status = status; } }
+import { DbError } from "./errors.js";
+import { nextId } from "./seq.js";
+import { checkRow, CASCADE } from "./constraints.js";
+export { DbError };
 const deny = t => new DbError(`new row violates row-level security policy for table "${t}"`, "42501", 403);
 
 /* ---------- values ---------- */
@@ -31,7 +34,7 @@ export function coerce(table, col, v) {
     default: return typeof v === "string" ? v : String(v);
   }
 }
-async function nextId(db, table) { const r = await db.collection("_counters").findOneAndUpdate({ _id: table }, { $inc: { n: 1 } }, { upsert: true, returnDocument: "after" }); return r.n; }
+
 async function defaultOf(db, table, def, type) {
   if (def === null || def === undefined) return null;
   if (def === "now()") return new Date().toISOString();
@@ -116,28 +119,39 @@ function clean(table, row) {
 }
 async function fill(x, table, row) {
   for (const [k, c] of Object.entries(COLS[table])) if (!(k in row)) row[k] = await defaultOf(x.db, table, c.def, c.type);
-  for (const [k, c] of Object.entries(COLS[table])) if (!c.nullable && row[k] == null) throw new DbError(`null value in column "${k}" of relation "${table}" violates not-null constraint`, "23502");
   return row;
 }
+/* After the BEFORE triggers, as in Postgres: required columns, then CHECK rules. */
+function valid(table, row) {
+  for (const [k, c] of Object.entries(COLS[table])) {
+    if (!c.nullable && row[k] == null) throw new DbError(`null value in column "${k}" of relation "${table}" violates not-null constraint`, "23502");
+    if (row[k] != null) row[k] = coerce(table, k, row[k]);
+  }
+  checkRow(table, row);
+}
+const dup = (table, e) => { if (e.code === 11000) throw new DbError(`duplicate key value violates unique constraint "${table}_${Object.keys(e.keyPattern || { pkey: 1 }).join("_")}_key"`, "23505", 409); throw e; };
 async function insertOne(x, table, given) {
-  let row = await fill(x, table, clean(table, given));
-  row = (await HOOKS.before?.(x, table, "insert", row, null)) || row;
+  const row = await fill(x, table, clean(table, given));
+  await HOOKS.before(x, table, "insert", row, null);
+  valid(table, row);
   if (!(await allowed(x, table, "insert", row, "check"))) throw deny(table);
   row._id = keyOf(table, row);
-  try { await x.db.collection(table).insertOne(row); }
-  catch (e) { if (e.code === 11000) throw new DbError(`duplicate key value violates unique constraint "${table}_pkey"`, "23505", 409); throw e; }
-  await HOOKS.after?.(x, table, "insert", row, null);
+  try { await x.db.collection(table).insertOne(row); } catch (e) { dup(table, e); }
+  await HOOKS.after(x, table, "insert", row, null);
   return row;
 }
 async function updateOne(x, table, old, patch) {
-  let row = { ...old, ...patch };
-  row = (await HOOKS.before?.(x, table, "update", row, old)) || row;
+  const row = structuredClone({ ...old, ...patch });
+  await HOOKS.before(x, table, "update", row, old);
+  valid(table, row);
   if (!(await allowed(x, table, "update", row, "check"))) throw deny(table);
-  for (const [k, c] of Object.entries(COLS[table])) if (!c.nullable && row[k] == null) throw new DbError(`null value in column "${k}" of relation "${table}" violates not-null constraint`, "23502");
   row._id = keyOf(table, row);
-  if (row._id !== old._id) { if (await x.db.collection(table).findOne({ _id: row._id })) throw new DbError(`duplicate key value violates unique constraint "${table}_pkey"`, "23505", 409); await x.db.collection(table).deleteOne({ _id: old._id }); await x.db.collection(table).insertOne(row); }
-  else await x.db.collection(table).replaceOne({ _id: old._id }, row);
-  await HOOKS.after?.(x, table, "update", row, old);
+  const col = x.db.collection(table);
+  try {
+    if (row._id !== old._id) { if (await col.findOne({ _id: row._id })) dup(table, { code: 11000 }); await col.deleteOne({ _id: old._id }); await col.insertOne(row); }
+    else await col.replaceOne({ _id: old._id }, row);
+  } catch (e) { dup(table, e); }
+  await HOOKS.after(x, table, "update", row, old);
   return row;
 }
 /* Rows a change may touch: visible to this person AND allowed by the update / delete rule. Others are skipped silently, as in Postgres. */
@@ -186,7 +200,12 @@ export async function runQuery(x, q) {
     }
     case "delete": {
       rows = await touchable(x, table, q, "delete");
-      for (const r of rows) { await HOOKS.before?.(x, table, "delete", null, r); await x.db.collection(table).deleteOne({ _id: r._id }); await HOOKS.after?.(x, table, "delete", null, r); }
+      for (const r of rows) {
+        await HOOKS.before(x, table, "delete", null, r);
+        await x.db.collection(table).deleteOne({ _id: r._id });
+        for (const [child, col, key] of CASCADE[table] || []) await x.db.collection(child).deleteMany({ [col]: r[key] });
+        await HOOKS.after(x, table, "delete", null, r);
+      }
       break;
     }
     default: throw new DbError("Unknown action", "PGRST100");

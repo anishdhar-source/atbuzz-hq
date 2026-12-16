@@ -5,6 +5,7 @@ import { MongoClient } from "mongodb";
 import { makeCtx } from "./ctx.js";
 import { runQuery, DbError } from "./rest.js";
 import { copyFromSupabase } from "./migrate.js";
+import { prepare } from "./constraints.js";
 
 export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify = async () => null, supabase = {} } = {}) {
   const app = express();
@@ -18,6 +19,7 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
     const c = client || new MongoClient(uri, { serverSelectionTimeoutMS: 8000, maxPoolSize: 10 });
     if (!client) await c.connect();
     const db = c.db(dbName);
+    await prepare(db);
     /* First start with the Supabase key present: copy the data once. */
     if (supabase.url && supabase.key && !(await db.collection("_meta").findOne({ _id: "copy" })))
       copyFromSupabase(db, { url: supabase.url, key: supabase.key }).catch(e => console.error(new Date().toISOString(), "copy failed:", e.message));
