@@ -1,6 +1,8 @@
 /* At Buzz HQ web server: sign-in, the data API (and, from Phase 3, the app itself).
    A request counts as the person whose session cookie it carries; without one it is "nobody" and gets no data. */
 import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { MongoClient } from "mongodb";
 import { makeCtx } from "./ctx.js";
 import { runQuery, DbError } from "./rest.js";
@@ -36,7 +38,13 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
     return db;
   })().catch(e => { ready = null; throw e; });
 
-  app.get("/", (req, res) => res.type("text").send("At Buzz HQ: new server, being set up."));
+  /* The app itself: the same index.html as GitHub Pages, with the Supabase library swapped for hq-client.js. */
+  const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const page = (file, type) => (req, res) => res.set("Cache-Control", "no-cache").type(type).sendFile(path.join(ROOT, file));
+  app.get(["/", "/index.html"], page("index.html", "html"));
+  app.get("/vendor/supabase.js", page("public/hq-client.js", "js"));
+  app.get("/config.js", (req, res) => res.set("Cache-Control", "no-cache").type("js").send('window.ABHQ_CONFIG={supabaseUrl:"same-site",supabaseAnonKey:"signed-in-by-cookie",server:true};'));
+  app.use("/brand", express.static(path.join(ROOT, "brand"), { maxAge: "7d", index: false }));
   const api = express.Router();
   app.use("/api", api);
   api.use((req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
@@ -120,6 +128,9 @@ export function createApp({ uri, dbName = "atbuzz_hq", client = null, identify =
     const ping = setInterval(() => res.write(": ping\n\n"), 25000);
     req.on("close", () => { bus.off("change", onChange); clearInterval(ping); });
   });
+
+  /* The old edge functions (calendar import, live-post check, digest and report emails) move over in Phase 4. */
+  api.post("/fn/:name", (req, res) => res.status(501).json({ data: null, error: { message: "This feature moves to the new server in the next step. Use the current HQ link for it until then.", code: "501" } }));
 
   api.get("/health", async (req, res) => {
     try { const db = await connect(); const copy = await db.collection("_meta").findOne({ _id: "copy" }); res.json({ ok: true, copied: copy ? copy.at : null }); }
