@@ -239,6 +239,7 @@ section.panel>.ou-card{margin:14px}
 .notice{background:var(--pink-soft);color:var(--pink-text);border-radius:8px;padding:10px 12px;font-size:13px}
 .notice.warn{background:var(--warn-bg);color:var(--warn)}
 .notice.green{background:var(--green-soft);color:var(--green)}
+.toast .tb{margin-left:12px;background:none;border:1px solid currentColor;color:inherit;border-radius:6px;padding:3px 10px;font:inherit;font-weight:700;cursor:pointer}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--green);color:var(--on-green);padding:10px 16px;border-radius:8px;z-index:30;font-weight:600;font-size:13px;max-width:calc(100% - 32px)}
 .access td select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
 
@@ -751,7 +752,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-16j";
+const HQ_BUILD="2026-12-16k";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1179,6 +1180,18 @@ async function savePost(id,patch){
   if(error||!data?.length){toast(errMsg(error,"You don't have access to change this post."));return false}
   applyRow("posts",data[0]);render();return true;
 }
+/* A toast with one button (Undo / Redo). Stays 8 seconds. */
+function undoToast(msg,label,fn){const h=$("#toastHost");h.innerHTML=`<div class="toast" role="status">${esc(msg)}<button class="tb" type="button">${esc(label)}</button></div>`;clearTimeout(toast.t);
+  h.querySelector(".tb").addEventListener("click",async e=>{e.currentTarget.disabled=true;clearTimeout(toast.t);h.innerHTML="";await fn()});toast.t=setTimeout(()=>h.innerHTML="",8000)}
+/* Post changes and deletes can be undone and redone from the toast. */
+function postEditUndo(id,before,after){undoToast("Saved","Undo",async()=>{if(await savePost(id,before))undoToast("Change undone","Redo",async()=>{if(await savePost(id,after))postEditUndo(id,before,after)})})}
+async function deletePostRow(id){
+  const {data,error}=await sb.from("posts").delete().eq("id",id).select("*");
+  if(error||!data?.length){toast(errMsg(error,"Couldn't delete the post"));return null}
+  applyRow("posts",{id},true);render();return data[0];
+}
+function postDeleteUndo(row){undoToast("Post deleted","Undo",async()=>{if(blockedWrite())return;const r=await sb.from("posts").insert(row).select("*");if(r.error){toast(errMsg(r.error,"Couldn't bring the post back"));return}(r.data||[row]).forEach(x=>applyRow("posts",x));render();
+  undoToast("Post restored","Redo",async()=>{if(blockedWrite())return;const again=await deletePostRow(row.id);if(again)postDeleteUndo(again)})})}
 function toast(msg){const h=$("#toastHost");h.innerHTML=`<div class="toast" role="status">${esc(msg)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>h.innerHTML="",2800)}
 
 /* ---------- tabs ---------- */
@@ -6001,9 +6014,9 @@ document.addEventListener("click",async e=>{
     const p=S.posts.find(x=>x._id===d.delpost);if(!p||blockedWrite())return;
     if(S.tasks.some(t=>t.postId===p._id&&t.status!=="Done")){toast("A design task is linked to this post. Finish or delete that task first.");return}
     if(S.drawer?.confirmDel!==p._id){S.drawer.confirmDel=p._id;b.textContent="Press again to delete";return}
-    b.disabled=true;const {error}=await sb.from("posts").delete().eq("id",p._id);
-    if(error){b.disabled=false;toast(errMsg(error,"Couldn't delete the post"));return}
-    applyRow("posts",{id:p._id},true);closeDrawer();toast("Post deleted");render();return;
+    b.disabled=true;const row=await deletePostRow(p._id);
+    if(!row){b.disabled=false;return}
+    closeDrawer();render();postDeleteUndo(row);return;
   }
   if(d.savepost){
     const p=S.posts.find(x=>x._id===d.savepost);const patch={};
@@ -6013,7 +6026,8 @@ document.addEventListener("click",async e=>{
     const tm=$("#dp-time")?.value,dd=$("#dp-date")?.value;if(tm!=null&&(tm||null)!==(p.postTime||null))patch.postTime=tm||null;if(dd&&dd!==String(p.date||"").slice(0,10))patch.date=dd;
     const pf=$("#dp-platform")?.value,fm=$("#dp-format")?.value,pi=$("#dp-pillar")?.value.trim(),cp=$("#dp-caption")?.value.trim();
     if(pf&&pf!==p.platform)patch.platform=pf;if(fm&&fm!==p.format)patch.format=fm;if(pi!=null&&(pi||null)!==(p.pillar||null))patch.pillar=pi||null;if(cp!=null&&(cp||null)!==(p.caption||null))patch.caption=cp||null;
-    if(Object.keys(patch).length&&await savePost(p._id,patch))toast("Saved");
+    const before={};for(const k in patch)before[k]=p[k]??null;
+    if(Object.keys(patch).length&&await savePost(p._id,patch))postEditUndo(p._id,before,{...patch});
     closeDrawer();return;
   }
   if(d.create){
