@@ -752,7 +752,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-16l";
+const HQ_BUILD="2026-12-17a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -1776,9 +1776,15 @@ function vApprovals(){
   <section class="panel"><header><h2>Internal review</h2><span class="muted">${review.length}</span></header><div class="body">${review.length?`<div class="mytasks">${review.map(approvalCard).join("")}</div>`:`<div class="empty">Nothing waiting for you.</div>`}</div></section>
   <section class="panel"><header><h2>With client</h2><span class="muted">${client.length}</span></header><div class="body">${client.length?`<div class="mytasks">${client.map(approvalCard).join("")}</div>`:`<div class="empty">Nothing is with clients.</div>`}</div></section>`;
 }
+/* Calendar viewers (app_settings "cal_view", set by the CEO): {"Person name":["Office", ...]}.
+   They also see every brand of those offices in the content calendar, view only: editing still needs the brand's AM. */
+const calViewOffices=n=>{try{const m=JSON.parse((S.appSettings||[]).find(x=>x._id==="cal_view")?.value||"{}");return Array.isArray(m?.[n])?m[n]:[]}catch(_){return[]}};
 function vCalendar(){
   const all=role()==="ceo"||isOps(S.me);
-  const base=all?{posts:S.posts,clients:S.clients.map(c=>c.name)}:managerScope(S.me);
+  let base=all?{posts:S.posts,clients:S.clients.map(c=>c.name)}:managerScope(S.me);
+  const vo=all?[]:calViewOffices(S.me);
+  if(vo.length){const extra=new Set(S.clients.filter(c=>vo.includes(c.office)).map(c=>c.name)),mine=new Set(base.posts);
+    base={...base,clients:[...new Set([...base.clients,...extra])],posts:S.posts.filter(p=>mine.has(p)||extra.has(p.client))}}
   // Brand / AM / platform / stage filters so one calendar can be read brand by brand.
   const cf=S.calF||(S.calF={client:"",am:"",platform:"",status:"",view:"cal"});cf.plats=cf.plats||[];
   if(!all)cf.am="";
