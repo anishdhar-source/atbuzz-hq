@@ -239,6 +239,14 @@ section.panel>.ou-card{margin:14px}
 .notice{background:var(--pink-soft);color:var(--pink-text);border-radius:8px;padding:10px 12px;font-size:13px}
 .notice.warn{background:var(--warn-bg);color:var(--warn)}
 .notice.green{background:var(--green-soft);color:var(--green)}
+.hqnav{display:flex;gap:4px;margin-left:10px}
+.hqnav[hidden]{display:none}
+.hqnav .nb{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--green);font-size:17px;line-height:1;display:grid;place-items:center;cursor:pointer;padding:0}
+.hqnav .nb:hover:not(:disabled){background:var(--sunk)}
+.hqnav .nb:disabled{opacity:.35;cursor:default}
+.hqnav .nb.flash{animation:nbflash 1.2s ease}
+@keyframes nbflash{0%,60%{background:var(--green);color:var(--on-green)}100%{background:var(--surface)}}
+@media (max-width:640px){.hqnav .navonly{display:none}.hqnav{margin-left:6px}}
 .toast .tb{margin-left:12px;background:none;border:1px solid currentColor;color:inherit;border-radius:6px;padding:3px 10px;font:inherit;font-weight:700;cursor:pointer}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--green);color:var(--on-green);padding:10px 16px;border-radius:8px;z-index:30;font-weight:600;font-size:13px;max-width:calc(100% - 32px)}
 .access td select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
@@ -720,6 +728,7 @@ body:has(.authwrap) .top{display:none}
   <div class="wrap">
     <div class="bar">
       <div class="brand"><img class="logo" src="brand/atbuzz-logo.png" alt="At Buzz" width="55" height="32"><span>HQ<small>ATRASKI · WORK OS</small></span></div>
+      <div class="hqnav" id="hqNav" hidden><button type="button" class="nb navonly" id="navBack" aria-label="Back" title="Back" disabled>←</button><button type="button" class="nb navonly" id="navFwd" aria-label="Forward" title="Forward" disabled>→</button><button type="button" class="nb" id="undoBtn" aria-label="Undo" title="Nothing to undo" disabled>↶</button><button type="button" class="nb" id="redoBtn" aria-label="Redo" title="Nothing to redo" disabled>↷</button></div>
       <div class="sync" id="sync"><i></i><span>Connecting…</span></div>
       <div id="dayBox"></div>
       <button class="bell" id="bellBtn" data-bell="1" hidden aria-label="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg><span id="bellCount" hidden></span></button>
@@ -752,7 +761,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-17a";
+const HQ_BUILD="2026-12-17b";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -952,6 +961,7 @@ async function boot(){
   render();
   if(!CFG.supabaseUrl||!CFG.supabaseAnonKey||/YOUR-/.test(CFG.supabaseUrl+CFG.supabaseAnonKey)||!window.supabase){S.authView="config";S.identityKnown=true;render();return}
   sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  undoWrap(sb);
   if(/type=(invite|recovery)/.test(location.hash))S.authView="setpw";
   sb.auth.onAuthStateChange((ev,session)=>{
     if(ev==="PASSWORD_RECOVERY")S.authView="setpw";
@@ -1183,15 +1193,117 @@ async function savePost(id,patch){
 /* A toast with one button (Undo / Redo). Stays 8 seconds. */
 function undoToast(msg,label,fn){const h=$("#toastHost");h.innerHTML=`<div class="toast" role="status">${esc(msg)}<button class="tb" type="button">${esc(label)}</button></div>`;clearTimeout(toast.t);
   h.querySelector(".tb").addEventListener("click",async e=>{e.currentTarget.disabled=true;clearTimeout(toast.t);h.innerHTML="";await fn()});toast.t=setTimeout(()=>h.innerHTML="",8000)}
-/* Post changes and deletes can be undone and redone from the toast. */
-function postEditUndo(id,before,after){undoToast("Saved","Undo",async()=>{if(await savePost(id,before))undoToast("Change undone","Redo",async()=>{if(await savePost(id,after))postEditUndo(id,before,after)})})}
 async function deletePostRow(id){
   const {data,error}=await sb.from("posts").delete().eq("id",id).select("*");
   if(error||!data?.length){toast(errMsg(error,"Couldn't delete the post"));return null}
   applyRow("posts",{id},true);render();return data[0];
 }
-function postDeleteUndo(row){undoToast("Post deleted","Undo",async()=>{if(blockedWrite())return;const r=await sb.from("posts").insert(row).select("*");if(r.error){toast(errMsg(r.error,"Couldn't bring the post back"));return}(r.data||[row]).forEach(x=>applyRow("posts",x));render();
-  undoToast("Post restored","Redo",async()=>{if(blockedWrite())return;const again=await deletePostRow(row.id);if(again)postDeleteUndo(again)})})}
+/* ===== Undo / Redo for every change (last 20 actions, this browser tab) =====
+   Each add / edit / delete through sb.from() is noted: the rows are read just before the change, so it can be put back.
+   One click (or Enter) = one action, even if it saved several rows. Emails already sent stay sent. */
+const UNDO_SKIP=new Set(["chat_messages","chat_members","chat_rooms","presence_pings","task_history","email_outbox","vault_items","vault_meta","vault_log","vault_access","sop_acks"]);
+const UNDO_PK={clients:["name"],offices:["name"],client_team:["client","person","role"],posting_slots:["client","platform"],brand_socials:["client","platform"],client_mous:["client"],client_fees:["client"],shoot_costs:["task_id"],official_attendance:["person","day"],designer_drive:["person","kind","day"]};
+const UNDO_FILTERS=new Set(["eq","neq","gt","gte","lt","lte","like","ilike","is","in","contains","containedBy","match","not","or","filter"]);
+const U={undo:[],redo:[],seq:0,busy:false,raw:null};
+["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,e=>{if(ev==="keydown"&&e.key!=="Enter")return;if(!e.target.closest?.("#undoBtn,#redoBtn,#toastHost"))U.seq++},true));
+const pkOf=t=>UNDO_PK[t]||["id"];
+const keyOf=(t,r)=>pkOf(t).map(k=>String(r?.[k])).join("|");
+const pkMatch=(t,r)=>Object.fromEntries(pkOf(t).map(k=>[k,r[k]]));
+function undoWrap(client){
+  const raw=client.from.bind(client);U.raw=raw;
+  client.from=t=>{const q=raw(t);if(UNDO_SKIP.has(t))return q;
+    return new Proxy(q,{get(o,op){const f=o[op];if(!["insert","update","upsert","delete"].includes(op)||typeof f!=="function")return typeof f==="function"?f.bind(o):f;
+      return(...args)=>trackQuery(t,op,args,f.apply(o,args))}})};
+}
+function trackQuery(t,op,args,b){
+  const calls=[],seq=U.seq;
+  const px=new Proxy(b,{get(o,k){
+    if(k==="then")return(ok,bad)=>runTracked(t,op,args,calls,o,seq).then(ok,bad);
+    const f=o[k];if(typeof f!=="function")return f;
+    return(...a)=>{calls.push([k,a]);const r=f.apply(o,a);return r===o?px:r}}});
+  return px;
+}
+async function runTracked(t,op,args,calls,b,seq){
+  let before=[];
+  try{
+    if(op==="update"||op==="delete"){let q=U.raw(t).select("*");for(const[k,a]of calls)if(UNDO_FILTERS.has(k))q=q[k](...a);const r=await q;if(r.error)throw r.error;before=r.data||[]}
+    else if(op==="upsert"){const cols=(args[1]?.onConflict||"").split(",").map(x=>x.trim()).filter(Boolean),rows=[].concat(args[0]).slice(0,25);
+      for(const v of rows){let q=U.raw(t).select("*");for(const c of(cols.length?cols:pkOf(t)))q=q.eq(c,v[c]);const r=await q;if(r.error)throw r.error;before.push(...(r.data||[]))}}
+  }catch(e){before=null}
+  const res=await b;
+  if(res&&!res.error&&before)try{const d=Array.isArray(res.data)?res.data:res.data?[res.data]:null;noteChange(t,op,args,before,d,seq)}catch(e){console.warn("undo note",e)}
+  return res;
+}
+function noteChange(t,op,args,before,data,seq){
+  const vals=[].concat(args[0]||[]);let items=[];
+  /* when the save returned its rows, only those really changed (access rules can skip some) */
+  if(data&&(op==="update"||op==="delete")){const got=new Set(data.map(r=>keyOf(t,r)));before=before.filter(r=>got.has(keyOf(t,r)))}
+  if(op==="update"){const v=vals[0]||{},cols=Object.keys(v);items=before.map(r=>({k:keyOf(t,r),b:r,a:{...r,...v},cols}))}
+  else if(op==="delete")items=before.map(r=>({k:keyOf(t,r),b:r,a:null}));
+  else{const after=(Array.isArray(data)&&data.length?data:vals).filter(r=>pkOf(t).every(c=>r[c]!=null));
+    if(!after.length)return;
+    items=after.map(r=>{const k=keyOf(t,r),old=before.find(x=>keyOf(t,x)===k)||null;return{k,b:old,a:r}})}
+  if(!items.length)return;
+  /* the same click: one action; the same row twice keeps its first "before" */
+  let g=U.undo[U.undo.length-1];
+  if(!g||g.seq!==seq){g={seq,ch:[],at:Date.now()};U.undo.push(g);if(U.undo.length>20)U.undo.shift()}
+  for(const it of items){const same=g.ch.find(c=>c.t===t&&c.k===it.k);
+    if(same){same.a=it.a;same.cols=same.cols&&it.cols?[...new Set([...same.cols,...it.cols])]:null}else g.ch.push({t,...it})}
+  U.redo=[];undoButtons(true);
+  if(op==="delete")undoToast(items.length>1?items.length+" deleted":"Deleted","Undo",()=>undoStep(true));
+}
+/* put a row back to a state: null = it should not exist */
+async function putRow(t,row,want,cols){
+  const R=U.raw;let r;
+  if(want==null){r=await R(t).delete().match(pkMatch(t,row)).select("*");if(!r.error)(r.data||[]).forEach(x=>{try{applyRow(t,x,true)}catch(_){}})}
+  else{const cur=await R(t).select("*").match(pkMatch(t,want));if(cur.error)return cur.error;
+    if(cur.data?.length){let v={...want};if(cols)v=Object.fromEntries(cols.map(k=>[k,want[k]??null]));pkOf(t).forEach(k=>delete v[k]);
+      if(!Object.keys(v).length)return null;r=await R(t).update(v).match(pkMatch(t,want)).select("*")}
+    else r=await R(t).insert(want).select("*");
+    if(!r.error)(r.data||[]).forEach(x=>{try{applyRow(t,x)}catch(_){}})}
+  return r.error||null;
+}
+async function undoStep(isUndo){
+  if(U.busy)return;const from=isUndo?U.undo:U.redo,to=isUndo?U.redo:U.undo,g=from[from.length-1];
+  if(!g){toast(isUndo?"Nothing to undo":"Nothing to redo");return}
+  if(blockedWrite())return;
+  U.busy=true;undoButtons();let err=null;
+  const list=isUndo?[...g.ch].reverse():g.ch;
+  for(const c of list){const e=await putRow(c.t,isUndo?(c.a||c.b):(c.b||c.a),isUndo?c.b:c.a,c.b&&c.a?c.cols:null);if(e){err=e;break}}
+  U.busy=false;
+  if(err){toast(errMsg(err,isUndo?"Couldn't undo that":"Couldn't redo that"));undoButtons();render();return}
+  from.pop();to.push(g);undoButtons();render();
+  undoToast(isUndo?"Undone":"Redone",isUndo?"Redo":"Undo",()=>undoStep(!isUndo));
+}
+function undoButtons(flash){const u=$("#undoBtn"),r=$("#redoBtn");if(!u)return;
+  u.disabled=U.busy||!U.undo.length;r.disabled=U.busy||!U.redo.length;
+  u.title=U.undo.length?`Undo (${U.undo.length}) · Ctrl+Z`:"Nothing to undo";r.title=U.redo.length?`Redo (${U.redo.length}) · Ctrl+Shift+Z`:"Nothing to redo";
+  if(flash){u.classList.remove("flash");void u.offsetWidth;u.classList.add("flash")}}
+document.addEventListener("keydown",e=>{
+  if(!(e.ctrlKey||e.metaKey)||e.altKey||S.authView!=="app")return;const k=e.key.toLowerCase();if(k!=="z"&&k!=="y")return;
+  const el=e.target;if(el.closest?.("input,textarea,select,[contenteditable],.rt-ed"))return;
+  e.preventDefault();undoStep(k==="z"&&!e.shiftKey)});
+
+/* ===== Back / Forward: pages are browser history steps; Back first closes an open window ===== */
+const NAV={i:0,top:0,last:null,on:false};
+const navKey=()=>S.tab+"|"+(S.tab==="calendar"?(S.calF?.client||""):"");
+function navSync(){
+  if(S.authView!=="app"||!S.tab)return;const k=navKey();if(k===NAV.last)return;
+  const st={hq:1,tab:S.tab,cal:S.tab==="calendar"?(S.calF?.client||""):null};
+  if(NAV.last===null){NAV.i=0;NAV.top=0;history.replaceState({...st,i:0},"")}
+  else{NAV.i++;NAV.top=NAV.i;history.pushState({...st,i:NAV.i},"")}
+  NAV.last=k;navButtons();
+}
+window.addEventListener("popstate",e=>{
+  const st=e.state;if(!st?.hq||S.authView!=="app")return;
+  if(S.drawer||$("#drawerHost").innerHTML){/* Back closes the open window and stays on this page */
+    closeDrawer();history.go(st.i<NAV.i?1:-1);return}
+  NAV.i=st.i;S.tab=st.tab;if(st.cal!=null){S.calF=S.calF||{client:"",am:"",platform:"",status:"",view:"cal"};S.calF.client=st.cal}
+  try{persist()}catch(_){}NAV.last=navKey();render();window.scrollTo(0,0);navButtons();
+});
+document.addEventListener("click",e=>{const b=e.target.closest?.("#navBack,#navFwd,#undoBtn,#redoBtn");if(!b||b.disabled)return;
+  if(b.id==="navBack")history.back();else if(b.id==="navFwd")history.forward();else undoStep(b.id==="undoBtn")});
+function navButtons(){const b=$("#navBack"),f=$("#navFwd");if(!b)return;b.disabled=NAV.i<=0;f.disabled=NAV.i>=NAV.top}
 function toast(msg){const h=$("#toastHost");h.innerHTML=`<div class="toast" role="status">${esc(msg)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>h.innerHTML="",2800)}
 
 /* ---------- tabs ---------- */
@@ -1262,7 +1374,7 @@ function tabCounts(){
 }
 
 /* ---------- render ---------- */
-function render(){try{renderChrome();renderView();renderDock()}catch(e){healFromError(e)}}
+function render(){try{renderChrome();renderView();renderDock();navSync();undoButtons();const h=$("#hqNav");if(h)h.hidden=S.authView!=="app"}catch(e){healFromError(e)}}
 function renderChrome(){
   $("#sync").hidden=S.authView!=="app";
   const btn=$("#meBtn");
@@ -6025,7 +6137,7 @@ document.addEventListener("click",async e=>{
     if(S.drawer?.confirmDel!==p._id){S.drawer.confirmDel=p._id;b.textContent="Press again to delete";return}
     b.disabled=true;const row=await deletePostRow(p._id);
     if(!row){b.disabled=false;return}
-    closeDrawer();render();postDeleteUndo(row);return;
+    closeDrawer();render();return;
   }
   if(d.savepost){
     const p=S.posts.find(x=>x._id===d.savepost);const patch={};
@@ -6035,8 +6147,7 @@ document.addEventListener("click",async e=>{
     const tm=$("#dp-time")?.value,dd=$("#dp-date")?.value;if(tm!=null&&(tm||null)!==(p.postTime||null))patch.postTime=tm||null;if(dd&&dd!==String(p.date||"").slice(0,10))patch.date=dd;
     const pf=$("#dp-platform")?.value,fm=$("#dp-format")?.value,pi=$("#dp-pillar")?.value.trim(),cp=$("#dp-caption")?.value.trim();
     if(pf&&pf!==p.platform)patch.platform=pf;if(fm&&fm!==p.format)patch.format=fm;if(pi!=null&&(pi||null)!==(p.pillar||null))patch.pillar=pi||null;if(cp!=null&&(cp||null)!==(p.caption||null))patch.caption=cp||null;
-    const before={};for(const k in patch)before[k]=p[k]??null;
-    if(Object.keys(patch).length&&await savePost(p._id,patch))postEditUndo(p._id,before,{...patch});
+    if(Object.keys(patch).length)await savePost(p._id,patch);
     closeDrawer();return;
   }
   if(d.create){
