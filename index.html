@@ -239,6 +239,7 @@ section.panel>.ou-card{margin:14px}
 .notice{background:var(--pink-soft);color:var(--pink-text);border-radius:8px;padding:10px 12px;font-size:13px}
 .notice.warn{background:var(--warn-bg);color:var(--warn)}
 .notice.green{background:var(--green-soft);color:var(--green)}
+.cb-gm{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.cb-gm .btn{text-decoration:none;color:inherit}.cb-gmhint{display:block;margin-top:6px;font-size:12px;line-height:1.45}
 .hqnav{display:flex;gap:4px;margin-left:10px}
 .hqnav[hidden]{display:none}
 .hqnav .nb{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--green);font-size:17px;line-height:1;display:grid;place-items:center;cursor:pointer;padding:0}
@@ -761,7 +762,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-17b";
+const HQ_BUILD="2026-12-19a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -3902,6 +3903,8 @@ function openBlockEdit(id,pre){
     <div class="field full"><label>Invite people</label><input id="cb-pq" type="search" placeholder="Search the team"><div class="cb-people" id="cb-people">${ppl.map(p=>`<label class="cb-p" data-pname="${esc((p.name+" "+(p.dept||"")).toLowerCase())}"><input type="checkbox" data-cbatt="${esc(p.name)}" ${att.has(p.name)?"checked":""}>${dot(p.name)}<span>${esc(p.name)}<small>${esc(p.dept||"")}</small></span><em data-busy="${esc(p.name)}"></em></label>`).join("")}</div></div>
     <div class="field full"><label class="cb-check"><input type="checkbox" id="cb-call" ${(b?.link&&isCallLink(b.link))||(!b&&["meeting","client"].includes(pre?.kind||"meeting"))?"checked":""}> Add an HQ video call link (Jitsi, free)</label>
       <label for="cb-link" style="margin-top:6px">Or the outside meeting link (Google Meet, Zoom, Teams)</label><input id="cb-link" type="url" placeholder="https://meet.google.com/… or https://zoom.us/j/…" value="${esc(b?.link&&!isCallLink(b.link)?b.link:"")}">
+      <div class="cb-gm"><a class="btn" href="https://meet.google.com/new" target="_blank" rel="noopener" data-gmnew="1">🎥 New Google Meet</a><button type="button" class="btn" data-gcal="1">📅 Add to Google Calendar</button></div>
+      <small class="muted cb-gmhint">New Google Meet opens Meet in a new tab with your Google account. Copy its link and paste it above. Add to Google Calendar fills in the title, time, guests and agenda; click “Add Google Meet video conferencing” there and Save to send invites.</small>
       <label class="cb-check"><input type="checkbox" id="cb-private" ${b?.private?"checked":""}> Private: others see only "Busy"</label></div>
     <div class="field full"><label for="cb-notes">Notes / agenda (optional)</label><textarea id="cb-notes" maxlength="3000" style="min-height:70px">${esc(b?.notes||"")}</textarea></div>
   </div><div id="cb-clash" class="notice warn" hidden></div></div>
@@ -3946,7 +3949,7 @@ function openBlock(id){
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dcv" style="width:min(480px,100%)">
   <header><div><div class="eyebrow"><i class="sch-dot" style="--k:${k[1]}"></i> ${esc(k[0])}${b.private?" · private":""}</div><h2 id="dcv" style="margin-top:4px">${esc(b.title)}</h2><div class="muted">${esc(fmtBlockTime(b))} · ${esc(tzShort(schTZ()))}</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
   <div class="content">
-    ${b.link?`<button class="btn primary" data-caljoin="${esc(b._id)}" style="align-self:flex-start">🎥 Join call${isCallLink(b.link)?"":` (${esc(meetHost(b.link))})`}</button>`:""}
+    ${b.link?`<button class="btn primary" data-caljoin="${esc(b._id)}" style="align-self:flex-start">🎥 ${isCallLink(b.link)?"Join call":"Join "+esc(meetHost(b.link))}</button>`:""}
     ${b.canSee===false?`<div class="muted">This is a private block. Only the time is shown.</div>`:S.canWrite&&(b.owner===S.realMe||(b.attendees||[]).includes(S.realMe))?`<button class="btn" data-meetnotes="${esc(b._id)}" style="align-self:flex-start">📝 ${(S.notes||[]).some(n=>n.blockId===b._id)?"Open meeting notes":"Meeting notes"}</button>`:""}
     <div class="field"><label>People</label><div style="display:flex;flex-direction:column;gap:6px">${[b.owner,...(b.attendees||[])].map(n=>`<span style="display:inline-flex;gap:8px;align-items:center">${dot(n)}${esc(n)}${n===b.owner?` <span class="chip">organiser</span>`:(b.declined||[]).includes(n)?` <span class="chip bad">declined</span>`:""}</span>`).join("")}</div></div>
     ${b.client?`<div class="field"><label>Brand</label><div>${esc(b.client)}</div></div>`:""}
@@ -6199,6 +6202,20 @@ document.addEventListener("click",async e=>{
   }
 });
 document.addEventListener("input",e=>{const t=e.target;if(!t.closest?.('[aria-labelledby="dcb"]'))return;if(t.id==="cb-pq"){const q=t.value.toLowerCase();document.querySelectorAll(".cb-p").forEach(l=>l.hidden=!!q&&!l.dataset.pname.includes(q));return}calClash()});
+document.addEventListener("click",e=>{
+  if(e.target.closest("[data-gmnew]")){setTimeout(()=>{const l=$("#cb-link");if(l){l.focus();l.placeholder="Paste the Google Meet link here (https://meet.google.com/…)"}},400);return}
+  if(!e.target.closest("[data-gcal]"))return;e.preventDefault();
+  const f=readBlockForm();if(f.err){toast(f.err);return}
+  const title=($("#cb-title")?.value||"").trim();if(!title){toast("Say what the meeting is for first");$("#cb-title")?.focus();return}
+  const g=iso=>new Date(iso).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
+  const link=($("#cb-link")?.value||"").trim(),notes=($("#cb-notes")?.value||"").trim(),brand=$("#cb-client")?.value||"";
+  const mails=f.attendees.map(n=>S.team.find(p=>p.name===n)?.email).filter(Boolean);
+  const details=[brand?"Brand: "+brand:"",notes,link?"Join: "+link:"","Booked in At Buzz HQ: "+location.origin+location.pathname].filter(Boolean).join("\n\n");
+  const u=new URL("https://calendar.google.com/calendar/render");
+  u.searchParams.set("action","TEMPLATE");u.searchParams.set("text",title);u.searchParams.set("dates",g(f.startsAt)+"/"+g(f.endsAt));
+  u.searchParams.set("details",details);if(link)u.searchParams.set("location",link);if(mails.length)u.searchParams.set("add",mails.join(","));
+  window.open(u.toString(),"_blank","noopener");
+});
 document.addEventListener("change",e=>{const t=e.target;if(t.id==="cb-link"&&t.value.trim()){const c=$("#cb-call");if(c)c.checked=false}if(t.id==="cb-call"&&t.checked){const l=$("#cb-link");if(l)l.value=""}if(t.closest?.('[aria-labelledby="dcb"]'))calClash();if(t.id==="cb-kind"&&!S.drawer?.id){const c=$("#cb-call");if(c)c.checked=["meeting","client"].includes(t.value)}});
 document.addEventListener("input",e=>{const t=e.target;if(t.id==="nt-body"||t.id==="nt-title"){noteDirty();return}if(t.id==="nt-q"){S.noteQ=t.value;const pos=t.selectionStart;S.noteRerender=true;renderView();const n=$("#nt-q");if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}return}if(t.id==="ns-q"){const q=t.value.toLowerCase();document.querySelectorAll(".drawer .cb-p").forEach(l=>l.hidden=!!q&&!l.dataset.pname.includes(q))}});
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset?.eprefall){const k=$(".ep-kinds");if(k)k.hidden=!t.checked;return}if(t.id==="cy-month"){S.cycleMonth=t.value;S.cycleStage="";render();return}if(["ap-client","ap-platform","ap-date"].includes(t.id)){apSuggest(true);return}if(t.id==="ap-time"){t.dataset.auto="0";apSuggest(false);return}if(t.id==="nt-lang"){noteLang=t.value;if(noteRec){const r=noteRec;noteRec=null;r._keep=false;try{r.stop()}catch(_){}startRec()}return}if(t.dataset?.notechk!==undefined){toggleNoteCheck(+t.dataset.notechk,t);return}if(t.id==="nt-brand"){S.noteBrand=t.value;S.noteSel=null;S.noteRerender=true;render()}});
