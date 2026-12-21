@@ -240,6 +240,7 @@ section.panel>.ou-card{margin:14px}
 .notice{background:var(--pink-soft);color:var(--pink-text);border-radius:8px;padding:10px 12px;font-size:13px}
 .notice.warn{background:var(--warn-bg);color:var(--warn)}
 .notice.green{background:var(--green-soft);color:var(--green)}
+.flag-row{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0;display:flex;flex-direction:column;gap:6px}.flag-row.dim{opacity:.55}.flag-note{white-space:pre-wrap}.flag-reply{background:var(--bg2,rgba(0,0,0,.04));border-radius:8px;padding:6px 8px;font-size:13px}.flag-ans textarea,.flag-form textarea,.flag-form select{width:100%;margin:4px 0}.flag-form{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;display:flex;flex-direction:column;gap:4px}
 .cb-gm{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.cb-gm .btn{text-decoration:none;color:inherit}.cb-gmhint{display:block;margin-top:6px;font-size:12px;line-height:1.45}
 .hqnav{display:flex;gap:4px;margin-left:10px}
 .hqnav[hidden]{display:none}
@@ -763,7 +764,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-20a";
+const HQ_BUILD="2026-12-21a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -947,7 +948,7 @@ async function loadShootComments(id){
 function splitPeople(){S.team=S.allPeople.filter(p=>p.active!==false);S.former=S.allPeople.filter(p=>p.active===false&&p.role!=="client")}
 function setSync(text,live){const el=$("#sync");el.className="sync"+(live?" live":"");el.querySelector("span").textContent=text}
 const CFG=window.ABHQ_CONFIG||{};
-const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback","designer_drive","output_updates","todos"];
+const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback","designer_drive","output_updates","todos","task_flags"];
 const camel=k=>k.replace(/_([a-z0-9])/g,(m,c)=>c.toUpperCase());
 const snakeK=k=>k.replace(/[A-Z]/g,m=>"_"+m.toLowerCase());
 function fromRow(r){const o={};for(const k in r){if(r[k]!==null)o[camel(k)]=r[k]}o._id=r.id;return o}
@@ -1014,7 +1015,7 @@ async function loadTable(t){
   if(t==="todos")q=q.or(`done.eq.false,day.gte.${addDays(todayISO(),-10)}`);
   let data,error;try{({data,error}=await q)}catch(e){error=e}
   if(error){console.warn(t,error);
-    {const ln={people:"allPeople",delivery_checks:"checks",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",work_updates:"workUpdates",official_attendance:"official",app_settings:"appSettings",posting_slots:"slots",client_feedback:"feedback",sop_acks:"sopAcks"}[t]||t;
+    {const ln={people:"allPeople",delivery_checks:"checks",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",work_updates:"workUpdates",official_attendance:"official",app_settings:"appSettings",posting_slots:"slots",client_feedback:"feedback",sop_acks:"sopAcks",task_flags:"taskFlags"}[t]||t;
      if(Array.isArray(S[ln])&&S[ln].length){setSync("Reconnecting…",false);clearTimeout(reloadT[t]);reloadT[t]=setTimeout(async()=>{if(started&&await loadTable(t)){setSync("Live",true);render()}},10000);return true}}
     if(t==="kra_reviews"){S.kraReviews=[];return true}
     if(t==="client_forms"){S.forms=[];return true}
@@ -1032,6 +1033,7 @@ async function loadTable(t){
     if(t==="designer_drive"){S.designerDrive=[];return true}
     if(t==="output_updates"){S.outputs=[];return true}
     if(t==="todos"){S.todos=[];return true}
+    if(t==="task_flags"){S.taskFlags=[];return true}
     if(["leaves","leads","kras","workdays","bills"].includes(t)){S[t]=[];return true}setSync("Couldn't load "+t,false);return false}
   const rows=data.map(fromRow);
   if(t==="people"){S.allPeople=rows;splitPeople()}
@@ -1048,6 +1050,7 @@ async function loadTable(t){
   else if(t==="designer_drive")S.designerDrive=rows;
   else if(t==="output_updates")S.outputs=rows;
   else if(t==="todos")S.todos=rows;
+  else if(t==="task_flags")S.taskFlags=rows;
   else if(t==="kra_reviews")S.kraReviews=rows;
   else if(t==="client_forms")S.forms=rows;
   else if(t==="client_links")S.links=rows;
@@ -1075,8 +1078,8 @@ function applyRow(t,row,removed){
   if(t==="client_team"){const k=r=>r.client+"|"+r.person+"|"+r.role;const list=S.clientTeam.filter(x=>k(x)!==k(row));if(!removed)list.push(fromRow(row));S.clientTeam=list;return}
   const key=(t==="clients"||t==="offices")?"name":"id";
   if(t==="designer_drive"){queueReload(t);return}
-  const listName={todos:"todos",people:"allPeople",clients:"clients",tasks:"tasks",posts:"posts",reports:"reports",delivery_checks:"checks",leaves:"leaves",leads:"leads",kras:"kras",workdays:"workdays",bills:"bills",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",offices:"offices",work_updates:"workUpdates",app_settings:"appSettings",sops:"sops",notes:"notes",client_feedback:"feedback",output_updates:"outputs"}[t];
-  const list=S[listName].slice();
+  const listName={todos:"todos",people:"allPeople",clients:"clients",tasks:"tasks",posts:"posts",reports:"reports",delivery_checks:"checks",leaves:"leaves",leads:"leads",kras:"kras",workdays:"workdays",bills:"bills",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",offices:"offices",work_updates:"workUpdates",app_settings:"appSettings",sops:"sops",notes:"notes",client_feedback:"feedback",output_updates:"outputs",task_flags:"taskFlags"}[t];
+  const list=(S[listName]||[]).slice();
   const idx=list.findIndex(x=>(key==="name"?x.name:x._id)===row[key]);
   if(removed){if(idx>=0)list.splice(idx,1)}
   else{const r=fromRow(row);if(key==="name")r._id=row.name;if(idx>=0)list[idx]=r;else list.push(r)}
@@ -1203,7 +1206,7 @@ async function deletePostRow(id){
 /* ===== Undo / Redo for every change (last 20 actions, this browser tab) =====
    Each add / edit / delete through sb.from() is noted: the rows are read just before the change, so it can be put back.
    One click (or Enter) = one action, even if it saved several rows. Emails already sent stay sent. */
-const UNDO_SKIP=new Set(["chat_messages","chat_members","chat_rooms","presence_pings","task_history","email_outbox","vault_items","vault_meta","vault_log","vault_access","sop_acks"]);
+const UNDO_SKIP=new Set(["chat_messages","chat_members","chat_rooms","presence_pings","task_history","email_outbox","vault_items","vault_meta","vault_log","vault_access","sop_acks","task_flags"]);
 const UNDO_PK={clients:["name"],offices:["name"],client_team:["client","person","role"],posting_slots:["client","platform"],brand_socials:["client","platform"],client_mous:["client"],client_fees:["client"],shoot_costs:["task_id"],official_attendance:["person","day"],designer_drive:["person","kind","day"]};
 const UNDO_FILTERS=new Set(["eq","neq","gt","gte","lt","lte","like","ilike","is","in","contains","containedBy","match","not","or","filter"]);
 const U={undo:[],redo:[],seq:0,busy:false,raw:null};
@@ -1879,7 +1882,7 @@ function vToday(){
   </div>`;
 }
 function approvalCard(t){
-  return`<article class="mtask ${flag(t).c}"><div class="rowline"><span class="mono">${esc(t.id)}</span><span class="tag">${esc(t.dept)}</span>${flagChip(t)}</div><h3>${esc(t.title)}</h3><div class="muted" style="font-size:13px">${esc(t.client)} · by ${esc(t.owner||"—")} · due ${fmtD(t.due)}${t.revision?` · round ${esc(t.revision)}`:""}</div>${t.qcBy?`<div><span class="chip ok">Quality checked · ${esc(first(t.qcBy))}</span></div>`:isDesk(t)&&deskLead()&&t.status==="Internal review"?`<div><span class="chip">Not checked by the Design desk yet</span></div>`:""}${t.output?`<div style="font-size:13px"><b>Output:</b> ${esc(t.output)}</div>`:`<div class="notice warn">No output link yet</div>`}${t.feedback?`<div class="muted" style="font-size:13px">Last feedback: ${esc(t.feedback)}</div>`:""}
+  return`<article class="mtask ${flag(t).c}"><div class="rowline"><span class="mono">${esc(t.id)}</span><span class="tag">${esc(t.dept)}</span>${flagChip(t)}${tFlags(t).some(f=>f.status!=="dismissed")?`<span class="chip bad">⚑ ${tFlags(t).filter(f=>f.status!=="dismissed").length} flag${tFlags(t).filter(f=>f.status!=="dismissed").length>1?"s":""}</span>`:""}</div><h3>${esc(t.title)}</h3><div class="muted" style="font-size:13px">${esc(t.client)} · by ${esc(t.owner||"—")} · due ${fmtD(t.due)}${t.revision?` · round ${esc(t.revision)}`:""}</div>${t.qcBy?`<div><span class="chip ok">Quality checked · ${esc(first(t.qcBy))}</span></div>`:isDesk(t)&&deskLead()&&t.status==="Internal review"?`<div><span class="chip">Not checked by the Design desk yet</span></div>`:""}${t.output?`<div style="font-size:13px"><b>Output:</b> ${esc(t.output)}</div>`:`<div class="notice warn">No output link yet</div>`}${t.feedback?`<div class="muted" style="font-size:13px">Last feedback: ${esc(t.feedback)}</div>`:""}
   <div class="actions">${t.status==="Internal review"?`<button class="btn sm primary" data-act="toClient" data-id="${esc(t._id)}">Approve, send to client</button><button class="btn sm" data-act="done" data-id="${esc(t._id)}">Approve &amp; mark done</button>`:`<button class="btn sm primary" data-act="done" data-id="${esc(t._id)}">Client approved</button>`}<button class="btn sm" data-task="${esc(t._id)}" data-focus="feedback">Ask for changes</button></div></article>`;
 }
 function vApprovals(){
@@ -1963,6 +1966,7 @@ function tdAuto(who){
     else if(t.due===today&&!["Internal review","Client approval"].includes(t.status))out.push({k:"Due today",t:`${t.client}: ${t.title}`,task:t._id,o:2})});
   S.tasks.filter(t=>t.status==="Internal review"&&t.owner!==who&&(t.am===who||t.raisedBy===who)&&!isDummy(t)).forEach(t=>out.push({k:"Review",t:`${t.client}: ${t.title} (by ${first(t.owner)||"—"})`,task:t._id,o:3}));
   S.posts.filter(p=>p.date===today&&p.status!=="Published"&&(p.am===who||p.designer===who)&&!isDummy(p)).forEach(p=>out.push({k:"Goes live today",t:`${p.client}: ${p.platform||""} ${p.format||""}${p.postTime?" at "+t12(p.postTime):""}`,post:p._id,o:4}));
+  (S.taskFlags||[]).filter(f=>f.against===who&&f.status==="open").forEach(f=>{const t=S.tasks.find(x=>x.id===f.taskId);if(t)out.push({k:"⚑ "+FLAG_NAME[f.kind],bad:true,t:`${t.client}: ${t.title} — ${f.reason} (by ${first(f.raisedBy)}). Accept or dispute`,task:t._id,o:-1})});
   try{ouDue(who).forEach(d=>out.push({k:d.late?"Output link late":"Output link due",bad:d.late,t:d.kind==="am_weekly"?`${d.client}: weekly output link`:"Your 15-day files link",go:"outputs",o:5}))}catch(e){}
   return out.sort((a,b)=>a.o-b.o);
 }
@@ -2068,7 +2072,7 @@ function vDone(){
   const all=S.tasks.filter(t=>t.owner===S.me&&t.status==="Done").sort((a,b)=>(b.doneOn||"").localeCompare(a.doneOn||""));
   const f=S.doneF||{},dd=t=>t.doneOn||String(t.updatedAt||"").slice(0,10);
   const done=all.filter(t=>(!f.from||dd(t)>=f.from)&&(!f.to||dd(t)<=f.to)&&(!f.client||t.client===f.client)&&(!f.by||t.raisedBy===f.by));
-  const onTime=done.filter(t=>t.doneOn&&t.due&&t.doneOn<=t.due).length;
+  const onTime=done.filter(t=>t.doneOn&&t.due&&(t.doneOn<=t.due||briefFlagged(t))).length;
   const clients=[...new Set(all.map(t=>t.client).filter(Boolean))].sort(),bys=[...new Set(all.map(t=>t.raisedBy).filter(Boolean))].sort();
   const on=f.from||f.to||f.client||f.by;
   return`<div class="head"><div><div class="eyebrow">${esc(person(S.me)?.position||"")}</div><h1>What I delivered</h1><p>${done.length} tasks done${on?` (of ${all.length})`:""} · ${done.length?Math.round(onTime/done.length*100):0}% on or before the due date</p></div></div>
@@ -2085,7 +2089,7 @@ function perfRows(m){
   return deliveryTeam().filter(p=>p.role!=="client").map(p=>{
     const mine=S.tasks.filter(t=>t.owner===p.name);
     const done=mine.filter(t=>t.status==="Done"&&inM(t.doneOn));
-    const onTime=done.filter(t=>t.due&&t.doneOn<=t.due).length;
+    const onTime=done.filter(t=>t.due&&(t.doneOn<=t.due||briefFlagged(t))).length; // a flagged brief doesn't count against the doer
     const open=mine.filter(isOpen);
     const over=open.filter(t=>flag(t).k.startsWith("Overdue")).length;
     const blk=open.filter(t=>t.status==="Blocked").length;
@@ -2587,7 +2591,8 @@ const AUTO_KPI={discipline:"Work discipline: on-time HQ login and work check-ins
   bd_wins:"New clients won (from New wins)",bd_pipeline:"Open deal value (from New wins)",
   fin_billed:"Bills raised within 2 days of Operations' go-ahead % (from Delivery check)",fin_collected:"Bills of the month paid, by amount % (from Bills)",
   hr_discipline:"Company on-time HQ login % (all staff, from HQ)",hr_checkins:"Company work check-ins answered % (all staff, from HQ)",
-  fo_ontime:"Company tasks delivered by the due date % (from HQ)",fo_overdue:"Overdue tasks across the company now (from HQ)"};
+  fo_ontime:"Company tasks delivered by the due date % (from HQ)",fo_overdue:"Overdue tasks across the company now (from HQ)",
+  brief_flags:"Brief issues flagged by the team this month, not dismissed (from HQ)",delivery_flags:"Delivery issues flagged this month, not dismissed (from HQ)"};
 const KRA_TEMPLATES={
   "Creative":[["Timely delivery","Share of pieces delivered by the due date","90%",30,"ontime"],["Quality","Average revision rounds per piece","1 or less",30,"revisions"],["Output","Pieces delivered in the month","As planned on the Design desk",25,"delivered"],["Craft & learning","New skill, template or process improvement","1 per month",15,""]],
   "Account Management":[["Delivery vs MOU","MOU scope delivered for my brands (posts live vs monthly scope)","100%",25,"mou_delivery"],["Client delivery","Brand posts live with link on the planned date","95%",20,"posts_live"],["Client satisfaction","Client notes answered within 1 day","100%",20,"feedback"],["Reporting","Monthly reports filled for my brands","100%",15,"reports"],["Team coordination","Tasks delivered by the due date","90%",20,"ontime"]],
@@ -2603,7 +2608,9 @@ const KRA_TEMPLATES={
   "Influencer Marketing":[["Campaign delivery","Influencer tasks delivered by the due date","90%",40,"ontime"],["Output","Influencer tasks delivered in the month","As planned",30,"delivered"],["Quality","Work sent back for changes","2 or fewer",30,"sentback"]],
   "_":[["Timely delivery","Share of tasks delivered by the due date","90%",40,"ontime"],["Quality","Work sent back for changes","2 or fewer",30,"sentback"],["Ownership","Tasks updated on HQ the same day","Always",30,""]]
 };
-function kraTemplate(dept){const base=(KRA_TEMPLATES[dept]||KRA_TEMPLATES._).map(x=>x.slice());const i=base.reduce((bi,x,j)=>x[3]>base[bi][3]?j:bi,0);base[i][3]-=10;base.push(["Work discipline","Logged in to HQ on time (by the office day start)","95%",10,"discipline"]);return base}
+const FLAG_KRA={brief:["Brief quality","Brief issues flagged by the team (not dismissed)","2 or fewer",10,"brief_flags"],delivery:["Delivery flags","Delivery issues flagged by AMs / Operations (not dismissed)","2 or fewer",10,"delivery_flags"]};
+const flagKraKind=dept=>["Account Management","Operations"].includes(dept)?"brief":["Business Development","Finance","HR","Founder's Office"].includes(dept)?null:"delivery";
+function kraTemplate(dept){const base=(KRA_TEMPLATES[dept]||KRA_TEMPLATES._).map(x=>x.slice());const big=()=>base.reduce((bi,x,j)=>x[3]>base[bi][3]?j:bi,0);base[big()][3]-=10;base.push(["Work discipline","Logged in to HQ on time (by the office day start)","95%",10,"discipline"]);const fk=flagKraKind(dept);if(fk){base[big()][3]-=10;base.push(FLAG_KRA[fk].slice())}return base}
 const hasKra=n=>{const p=person(n);return!!p&&p.active!==false&&p.role!=="ceo"&&p.role!=="client"&&p.role!=="finance"&&!["Leadership","Client"].includes(p.dept)}; // Finance KRAs are in Atraski HQ
 const canSetKra=n=>!!n&&S.canWrite&&hasKra(n)&&(role()==="ceo"||(role()==="hr"&&n!==S.me));
 function kraPeople(){
@@ -2637,11 +2644,12 @@ function autoData(key,n,m){
     if(!vals.length)return{v:"No data yet",n:null};const x=Math.round(vals.reduce((a,b)=>a+ +b,0)/vals.length);return{v:`${x}% (${vals.length} people)`,n:x}}
   if(key==="fo_ontime"){let tot=0,ok=0;for(const r of perfRows(m)){const d=r.done?.length||0;if(!d||r.rate==null)continue;tot+=d;ok+=Math.round(d*r.rate/100)}if(!tot)return{v:"Nothing delivered yet",n:null};const x=Math.round(ok/tot*100);return{v:`${x}% (${ok}/${tot})`,n:x}}
   if(key==="fo_overdue"){if(m!==todayISO().slice(0,7))return{v:"Live count, current month only",n:null};const o=S.tasks.filter(t=>isOpen(t)&&flag(t).k.startsWith("Overdue")).length;return{v:String(o),n:o}}
+  if(key==="brief_flags"||key==="delivery_flags"){const k=key==="brief_flags"?"brief":"delivery",x=(S.taskFlags||[]).filter(f=>f.kind===k&&f.against===n&&f.status!=="dismissed"&&istMonth(f.createdAt)===m).length;return{v:String(x),n:x}}
   if(key==="bd_wins"){const w=S.leads.filter(l=>l.stage==="Won"&&(l.owner===n||l.by===n)&&String(l.wonOn||"").slice(0,7)===m).length;return{v:String(w),n:w}}
   if(key==="bd_pipeline"){const v=S.leads.filter(l=>(l.owner===n||l.by===n)&&!["Won","Lost"].includes(l.stage)).reduce((a,l)=>a+(+l.value||0),0);return{v:inr(v),n:v}}
   return null;
 }
-const LOWER_BETTER=["revisions","overdue","sentback","ads_cpr","fo_overdue"];
+const LOWER_BETTER=["revisions","overdue","sentback","ads_cpr","fo_overdue","brief_flags","delivery_flags"];
 // compare a KPI result with its target: met / close / missed (null = can't tell)
 function targetCheck(key,num,target){
   if(num==null||!target)return null;const tg=String(target).toLowerCase().replace(/,/g,"");
@@ -5323,6 +5331,7 @@ function histText(h){
     case"status":return`moved it from <b>${esc(v(h.old_value))}</b> to <b>${esc(v(h.new_value))}</b>${note}`;
     case"assign":return`assigned it to <b>${esc(v(h.new_value))}</b>`;
     case"unassign":return`took it off <b>${esc(v(h.old_value))}</b>`;
+    case"flag":return esc(h.note||"flagged this task");
     case"reassign":return`reassigned it from <b>${esc(v(h.old_value))}</b> to <b>${esc(v(h.new_value))}</b>${note}`;
     default:{const f=H_FIELD[h.field]||h.field;return h.field==="brief"?"edited the brief":`changed the ${esc(f)}: ${esc(v(h.old_value))} → <b>${esc(v(h.new_value))}</b>`}
   }
@@ -5579,6 +5588,55 @@ document.addEventListener("click",async e=>{
     (r.data||[]).forEach(x=>applyRow("output_updates",x));closeDrawer();toast("Link saved · the team can open it any time");render();return;
   }
 },true);
+/* ===== Two-way task flags (brief issue / delivery issue) ===== */
+const FLAG_REASONS={brief:["Brief unclear","References or assets missing","Brief changed after work started","Too little time given","Other"],delivery:["Missed the due date","Not as per brief","Not updated in HQ","Other"]};
+const FLAG_NAME={brief:"Brief issue",delivery:"Delivery issue"};
+const FLAG_ST={open:["Open","warn"],accepted:["Accepted","ok"],disputed:["Disputed","bad"],dismissed:["Dismissed",""]};
+const flagBoss=()=>["ceo","ops","hr"].includes(role());
+const tFlags=t=>(S.taskFlags||[]).filter(f=>f.taskId===t.id);
+const briefFlagged=t=>(S.taskFlags||[]).some(f=>f.taskId===t.id&&f.kind==="brief"&&f.status!=="dismissed");
+const istMonth=ts=>ts?new Date(new Date(ts).getTime()+330*6e4).toISOString().slice(0,7):"";
+const briefTarget=t=>(t.raisedBy&&t.raisedBy!==t.owner)?t.raisedBy:(t.am&&t.am!==t.owner?t.am:null);
+function flagsInner(t){
+  const fs=tFlags(t),me=S.me,has=k=>fs.some(f=>f.kind===k);
+  const canBrief=S.canWrite&&t.owner===me&&!has("brief")&&!!briefTarget(t);
+  const canDel=S.canWrite&&!!t.owner&&t.owner!==me&&!has("delivery")&&(t.raisedBy===me||t.am===me||["ceo","ops"].includes(role()));
+  const rows=fs.sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt))).map(f=>{const st=FLAG_ST[f.status]||[f.status,""];
+    const canAns=S.canWrite&&f.status==="open"&&(f.against===me||flagBoss());
+    return`<div class="flag-row ${f.status==="dismissed"?"dim":""}"><div class="rowline"><span class="chip ${f.kind==="brief"?"warn":"bad"}">⚑ ${FLAG_NAME[f.kind]}</span><span class="chip ${st[1]}">${st[0]}</span><b style="font-weight:600">${esc(f.reason)}</b></div>
+      <div class="flag-note">${esc(f.note)}</div>
+      <div class="muted" style="font-size:12px">Raised by ${esc(f.raisedBy)} against <b style="font-weight:600">${esc(f.against)}</b> · ${fmtD(String(f.createdAt||"").slice(0,10))}${f.status==="dismissed"&&f.dismissedBy?` · dismissed by ${esc(f.dismissedBy)}`:""}</div>
+      ${f.reply?`<div class="flag-reply"><b style="font-weight:600">${esc(f.against)} replied:</b> ${esc(f.reply)}</div>`:""}
+      ${canAns?`<div class="flag-ans"><textarea id="flr-${esc(f._id)}" rows="2" placeholder="Your reply (needed if you dispute it)"></textarea><div class="rowline"><button class="btn sm" data-flans="${esc(f._id)}" data-st="accepted">✓ Accept</button><button class="btn sm" data-flans="${esc(f._id)}" data-st="disputed">✗ Dispute</button></div></div>`:""}
+      <div class="rowline">${S.canWrite&&flagBoss()?(f.status==="dismissed"?`<button class="btn sm ghost" data-flset="${esc(f._id)}" data-st="open">↺ Restore</button>`:`<button class="btn sm ghost" data-flset="${esc(f._id)}" data-st="dismissed">Dismiss (doesn't count)</button>`):""}${S.canWrite&&f.raisedBy===me&&f.status==="open"?`<button class="btn sm ghost" data-flwd="${esc(f._id)}">Withdraw</button>`:""}</div></div>`}).join("");
+  const btns=(canBrief?`<button class="btn sm" data-flnew="brief" data-fltask="${esc(t._id)}">⚑ Brief issue</button>`:"")+(canDel?`<button class="btn sm" data-flnew="delivery" data-fltask="${esc(t._id)}">⚑ Delivery issue</button>`:"");
+  if(!rows&&!btns)return"";
+  return`<div class="section-title">Flags</div><div class="muted" style="font-size:12.5px;margin-bottom:6px">The doer can flag a weak brief; the raiser, AM or Operations can flag a weak delivery. Open flags count in the monthly KRA unless Operations, HR or the CEO dismiss them.</div>${rows}<div class="rowline" style="margin-top:6px">${btns}</div><div id="flagForm"></div>`;
+}
+const flagsPanel=t=>S.isClient||isDummy(t)?"":`<div id="flagBox">${flagsInner(t)}</div>`;
+function refreshFlags(t){const b=$("#flagBox");if(b&&t)b.innerHTML=flagsInner(t)}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest?.("[data-flnew],[data-flsave],[data-flcancel],[data-flans],[data-flset],[data-flwd]");if(!b)return;e.preventDefault();const d=b.dataset;
+  const curT=()=>S.drawer?.kind==="task"?S.tasks.find(x=>x._id===S.drawer.id):null;
+  if(d.flnew){const t=S.tasks.find(x=>x._id===d.fltask),k=d.flnew,who=k==="brief"?briefTarget(t):t.owner;
+    $("#flagForm").innerHTML=`<div class="flag-form"><div class="muted" style="font-size:12.5px">${FLAG_NAME[k]} against <b>${esc(who)}</b>. They are told and can accept or dispute it.</div>
+      <label for="fl-reason">Reason</label><select id="fl-reason">${FLAG_REASONS[k].map(r=>`<option>${esc(r)}</option>`).join("")}</select>
+      <label for="fl-note">What happened (required)</label><textarea id="fl-note" rows="3" placeholder="${k==="brief"?"e.g. No logo files or size given; brief changed on day 2":"e.g. Due on 18 Dec, delivered 21 Dec, no update in HQ"}"></textarea>
+      <div class="rowline"><button class="btn" data-flcancel="1">Cancel</button><button class="btn primary" data-flsave="${k}" data-fltask="${esc(t._id)}">Raise flag</button></div></div>`;$("#fl-note").focus();return}
+  if(d.flcancel){$("#flagForm").innerHTML="";return}
+  if(d.flsave){const t=S.tasks.find(x=>x._id===d.fltask),note=$("#fl-note").value.trim();if(!note){toast("Write what happened");$("#fl-note").focus();return}if(blockedWrite())return;
+    b.disabled=true;const {data,error}=await sb.from("task_flags").insert({task_id:t.id,kind:d.flsave,reason:$("#fl-reason").value,note}).select().single();
+    if(error){b.disabled=false;toast(errMsg(error,"Couldn't raise the flag"));return}
+    applyRow("task_flags",data);refreshFlags(t);toast(`${FLAG_NAME[d.flsave]} flagged against ${data.against}`);render();return}
+  if(d.flans||d.flset){const id=d.flans||d.flset,f=(S.taskFlags||[]).find(x=>x._id===id);if(!f)return;if(blockedWrite())return;
+    const patch={status:d.st};if(d.flans){const r=($("#flr-"+id)?.value||"").trim();if(d.st==="disputed"&&!r){toast("Write why you dispute it");$("#flr-"+id)?.focus();return}if(r)patch.reply=r}
+    b.disabled=true;const {data,error}=await sb.from("task_flags").update(patch).eq("id",id).select().maybeSingle();
+    if(error||!data){b.disabled=false;toast(errMsg(error||{message:"Not allowed"},"Couldn't save"));return}
+    applyRow("task_flags",data);refreshFlags(curT());toast({accepted:"Flag accepted",disputed:"Flag disputed",dismissed:"Flag dismissed — it won't count",open:"Flag restored"}[d.st]);render();return}
+  if(d.flwd){const f=(S.taskFlags||[]).find(x=>x._id===d.flwd);if(!f||blockedWrite())return;b.disabled=true;
+    const {error}=await sb.from("task_flags").delete().eq("id",f._id);if(error){b.disabled=false;toast(errMsg(error,"Couldn't withdraw"));return}
+    applyRow("task_flags",{id:f._id},true);refreshFlags(curT());toast("Flag withdrawn");render();return}
+});
 function openTask(id,opts={}){
   const t=S.tasks.find(x=>x._id===id);if(!t)return;
   S.drawer={kind:"task",id};
@@ -5595,7 +5653,7 @@ function openTask(id,opts={}){
   const fi=FLOW.indexOf(t.status);
   const brief=[["Platform","platform"],["Size","size"],["No. of creatives","count"],["Text on creative","textOn"],["Caption","caption"],["Brand kit","brandKit"],["Raw files","raw"],["Video duration (s)","duration"],["Music","music"],["Subtitles","subtitles"],["Voice-over","vo"],["Posting date","postDate"]].filter(([,k])=>t[k]);
   $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dt">
-  <header><div style="min-width:0"><div class="rowline muted"><span class="mono">${esc(t.id)}</span><span class="tag">${esc(t.dept)}</span>${flagChip(t)}${selfRaised(t)?`<span class="self">Self-added</span>`:""}</div><h2 id="dt" style="margin-top:6px">${esc(t.title)}</h2><div class="muted">${esc(t.client)}${t.am?` · AM ${esc(t.am)}`:""}</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
+  <header><div style="min-width:0"><div class="rowline muted"><span class="mono">${esc(t.id)}</span><span class="tag">${esc(t.dept)}</span>${flagChip(t)}${tFlags(t).some(f=>f.status!=="dismissed")?`<span class="chip bad">⚑ ${tFlags(t).filter(f=>f.status!=="dismissed").length} flag${tFlags(t).filter(f=>f.status!=="dismissed").length>1?"s":""}</span>`:""}${selfRaised(t)?`<span class="self">Self-added</span>`:""}</div><h2 id="dt" style="margin-top:6px">${esc(t.title)}</h2><div class="muted">${esc(t.client)}${t.am?` · AM ${esc(t.am)}`:""}</div></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
   <div class="content">
     <div class="flow">${FLOW.map((s,i)=>`<span class="${s===t.status?"on":i<fi?"past":""}">${s}</span>`).join("")}${["Blocked","On hold"].includes(t.status)?`<span class="stop">${t.status}</span>`:""}</div>
     ${isDummy(t)?DUMMY_NOTE:!mode?`<div class="notice">You can see this task. Its owner and the managers on this client update it.</div>`:""}
@@ -5619,6 +5677,7 @@ function openTask(id,opts={}){
       ${isMgr&&full?ta("Feedback for the owner (asking for changes adds a revision round)","feedback"):t.feedback?ro("Latest feedback",t.feedback,"full"):""}
     </div>
     ${isShootTask(t)?shootPanel(t):""}
+    ${flagsPanel(t)}
     ${brief.length?`<div class="section-title">Creative brief</div><div class="form">${brief.map(([l,k])=>ro(l,k==="postDate"?fmtD(t[k]):t[k])).join("")}</div>`:""}
     <div class="section-title">Details</div>
     <div class="form">${ro("Added by",t.raisedBy)}${ro("Added on",fmtD(t.raised))}${ro("Type",t.type)}${ro("Revision round",t.revision??0)}${t.doneOn?ro("Done on",fmtD(t.doneOn)):""}${t.approvedBy?ro("Approved by",t.approvedBy):""}</div>
