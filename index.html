@@ -167,6 +167,7 @@ tbody tr.click:hover td{background:var(--sunk)}
 .brief-card.long:after{display:none;content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--surface))}
 .brief-card .empty{color:var(--muted);font-style:italic}
 .brief-open{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cw{margin-top:8px}.cw-panel{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface-2,var(--surface));display:grid;gap:10px}.cw-row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.cw-row .field{flex:1;min-width:160px;margin:0}.cw-opt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}.cw-opt pre{white-space:pre-wrap;font:inherit;margin:6px 0 8px}.cw-opt .cw-lbl{font-size:12px;font-weight:600;color:var(--muted)}.cw-voice{font-size:12.5px}
 .rt-wrap{border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;min-height:0}
 .rt-note{font-size:12px;padding:6px 10px;border-top:1px solid var(--line)}
 .rt-bar{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1;border-radius:12px 12px 0 0}
@@ -764,7 +765,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-23a";
+const HQ_BUILD="2026-12-25a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -4278,7 +4279,7 @@ function vAttendance(){
   const t=todayISO(),mode=S.attMode||"today",m=S.attMonth||t.slice(0,7);
   const offices=[...new Set(S.team.map(p=>p.office).filter(Boolean))].sort();
   let ppl=attendancePeople().filter(p=>(p.role!=="finance"||(mode==="month"&&m<=NO_PUNCH_FROM.slice(0,7)))&&!S.attOffice||p.office===S.attOffice).sort((a,b)=>(a.dept||"").localeCompare(b.dept||"")||a.name.localeCompare(b.name));
-  const head=`<div class="head"><div><div class="eyebrow">Official punch from Atraski People · working time inside HQ</div><h1>Active hours</h1><p>The official punch-in and punch-out come from Atraski People (synced at 9:15 AM and 7:45 PM). Next to it, HQ shows working time inside HQ. This page shows when each person first logged in to HQ each day and when they were last active in it (checked every 5 minutes while HQ is in use), so you can see real working time in the tool. Times follow each person's own time zone; "late login" means after their office's day start.</p></div>
+  const head=`<div class="head"><div><div class="eyebrow">Official punch from Atraski People · working time inside HQ</div><h1>Active hours</h1>${role()==="ceo"?`<button class="btn sm" data-cwusage="1" style="margin:4px 0 8px">✨ AI copy usage</button>`:""}<p>The official punch-in and punch-out come from Atraski People (synced at 9:15 AM and 7:45 PM). Next to it, HQ shows working time inside HQ. This page shows when each person first logged in to HQ each day and when they were last active in it (checked every 5 minutes while HQ is in use), so you can see real working time in the tool. Times follow each person's own time zone; "late login" means after their office's day start.</p></div>
   <div class="filters"><div class="seg" role="group" aria-label="View"><button data-attmode="today" aria-pressed="${mode==="today"}">Today</button><button data-attmode="month" aria-pressed="${mode==="month"}">Month</button></div>
   ${mode==="month"?`<select id="att-month" aria-label="Month">${[addDays(t.slice(0,7)+"-01",-1).slice(0,7),t.slice(0,7)].map(x=>`<option value="${x}" ${x===m?"selected":""}>${monthName(x)}</option>`).join("")}</select>`:""}
   <select id="att-office" aria-label="Office"><option value="">All offices</option>${offices.map(o=>`<option ${o===S.attOffice?"selected":""}>${esc(o)}</option>`).join("")}</select></div></div>`;
@@ -5241,6 +5242,70 @@ function briefPlain(v){
 }
 const briefEmpty=h=>!String(h||"").replace(/<br\s*\/?>|<\/?(p|div)>|&nbsp;|\s/gi,"")&&!/<img/i.test(h||"");
 const BRIEF_MAX=900000;
+/* ===== Write copy: AI drafts for on-creative copy, scripts and captions (drafts only; people edit and approve) ===== */
+const CW_KINDS=[["static","Static post: headline, subline, CTA"],["carousel","Carousel: text for each slide"],["reel","Reel / video: hook, on-screen text, script"],["caption","Caption with hashtags"],["ad","Ad copy: primary text, headline, CTA"],["web","Website / blog content"]];
+const canCopy=()=>!S.isClient&&S.canWrite&&!!S.me;
+const canVoice=c=>!!c&&(role()==="ceo"||isOps(S.me)||clientsOf(S.me).includes(c)||clientsMappedTo(S.me).includes(c));
+function copyHelper(target,captionOnly){
+  if(!canCopy())return"";
+  return`<div class="cw" data-cw="${target}"><button type="button" class="btn sm" data-cwopen="${target}">✨ ${captionOnly?"Write caption":"Write copy"}</button><span class="muted" style="font-size:12px;margin-left:8px">AI draft from the brand voice and this brief. You edit it before it goes anywhere.</span>
+  <div class="cw-panel" id="cwp-${target}" hidden>
+    <div class="cw-row">${captionOnly?`<input type="hidden" id="cwk-${target}" value="caption">`:`<div class="field"><label for="cwk-${target}">What do you need?</label><select id="cwk-${target}">${CW_KINDS.map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select></div>`}
+    <div class="field" style="flex:2"><label for="cwi-${target}">What's it about? <span class="muted">(offer, product, occasion)</span></label><input id="cwi-${target}" maxlength="400" placeholder="e.g. Christmas gift hampers, 20% off till 31 Dec"></div>
+    <button type="button" class="btn primary" data-cwgo="${target}">Write 3 options</button></div>
+    <div class="cw-voice muted" id="cwv-${target}"></div>
+    <div id="cwr-${target}"></div>
+  </div></div>`;
+}
+function cwCtx(target){
+  if(target==="n-brief")return{client:$("#n-client")?.value,title:$("#n-title")?.value,type:$("#n-type")?.value,dept:$("#n-dept")?.value,brief:briefText($("#n-brief")?.innerHTML||"")};
+  if(target==="bm-ed"){const t=S.tasks.find(x=>x._id===S.briefId);return{client:t?.client,title:t?.title,type:t?.type,dept:t?.dept,platform:t?.platform,date:t?.postDate||t?.due,brief:briefText($("#bm-ed")?.innerHTML||"")}}
+  if(target==="dp-caption"){const p=(S.posts||[]).find(x=>x._id===S.drawer?.id);return{client:p?.client,title:$("#dp-pillar")?.value,platform:$("#dp-platform")?.value,type:$("#dp-format")?.value,date:p?.date,brief:$("#dp-caption")?.value}}
+  return{};
+}
+function cwVoiceLine(target){
+  const box=$("#cwv-"+target);if(!box)return;const c=cwCtx(target).client,cl=S.clients.find(x=>x.name===c);
+  if(!cl){box.innerHTML="Internal work: no brand voice, the draft uses At Buzz's own tone.";return}
+  box.innerHTML=`<b>Brand voice for ${esc(c)}:</b> ${cl.voice?esc(cl.voice.length>140?cl.voice.slice(0,140)+"…":cl.voice):"<span>not set yet, so drafts will be more generic.</span>"} ${canVoice(c)?`<button type="button" class="linkbtn" data-cwvoice="${target}">${cl.voice?"Edit":"Set it"}</button>`:""}`;
+}
+function briefText(h){const d=document.createElement("div");d.innerHTML=String(h||"").replace(/<br\s*\/?>/gi,"\n").replace(/<\/(p|div|li|h3)>/gi,"\n");return(d.textContent||"").replace(/\n{3,}/g,"\n\n").trim().slice(0,3000)}
+document.addEventListener("click",async e=>{
+  const o=e.target.closest("[data-cwopen]");if(o){e.preventDefault();e.stopPropagation();const t=o.dataset.cwopen,pn=$("#cwp-"+t);if(!pn)return;pn.hidden=!pn.hidden;if(!pn.hidden){const ctx=cwCtx(t),i=$("#cwi-"+t);if(i&&!i.value&&ctx.title)i.value=ctx.title;if(ctx.type&&$("#cwk-"+t)?.tagName==="SELECT"){const m=/carousel/i.test(ctx.type)?"carousel":/reel|video|motion/i.test(ctx.type)?"reel":/ad\b|campaign/i.test(ctx.title||"")?"ad":/blog|web|page/i.test(ctx.type+" "+(ctx.dept||""))?"web":"static";$("#cwk-"+t).value=m}cwVoiceLine(t)}return}
+  const v=e.target.closest("[data-cwvoice]");if(v){e.preventDefault();e.stopPropagation();const t=v.dataset.cwvoice,c=cwCtx(t).client,cl=S.clients.find(x=>x.name===c);const box=$("#cwv-"+t);
+    box.innerHTML=`<label for="cwvt-${t}" style="font-weight:600;color:var(--ink)">Brand voice for ${esc(c)}</label><textarea id="cwvt-${t}" maxlength="1500" style="width:100%;min-height:90px;margin-top:4px" placeholder="Tone: premium, warm. Audience: women 25-40 in metros. Language: English with light Hinglish. Use: handcrafted, gifting. Avoid: cheap, discount. Emoji: a few. Hashtags: #BrandName #Handmade">${esc(cl?.voice||"")}</textarea><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button type="button" class="btn sm" data-cwvcancel="${t}">Cancel</button><button type="button" class="btn sm primary" data-cwvsave="${t}">Save brand voice</button></div>`;$("#cwvt-"+t).focus();return}
+  const vc=e.target.closest("[data-cwvcancel]");if(vc){e.stopPropagation();cwVoiceLine(vc.dataset.cwvcancel);return}
+  const vs=e.target.closest("[data-cwvsave]");if(vs){e.stopPropagation();const t=vs.dataset.cwvsave,c=cwCtx(t).client,val=$("#cwvt-"+t).value.trim()||null;vs.disabled=true;
+    const {error}=await sb.from("clients").update({voice:val}).eq("name",c);vs.disabled=false;if(error){toast(errMsg(error,"Couldn't save the brand voice"));return}
+    const cl=S.clients.find(x=>x.name===c);if(cl){if(val)cl.voice=val;else delete cl.voice}toast("Brand voice saved");cwVoiceLine(t);return}
+  const g=e.target.closest("[data-cwgo]");if(g){e.preventDefault();e.stopPropagation();const t=g.dataset.cwgo,ctx=cwCtx(t),kind=$("#cwk-"+t).value,idea=$("#cwi-"+t).value.trim(),out=$("#cwr-"+t);
+    if(!idea&&!ctx.brief){toast("Write a line on what it's about first");return}
+    g.disabled=true;g.textContent="Writing…";out.innerHTML=`<div class="muted">Writing 3 options… this takes about 10–20 seconds.</div>`;
+    const {data,error}=await sb.functions.invoke("write-copy",{body:{kind,idea,client:ctx.client||null,title:ctx.title||"",type:ctx.type||"",platform:ctx.platform||"",date:ctx.date||"",brief:ctx.brief||""}});
+    g.disabled=false;g.textContent="Write 3 options again";
+    if(error||!data?.options?.length){let m="Couldn't write copy right now. Try again.";try{const j=await error?.context?.json();if(j?.error)m=j.error}catch(_){}out.innerHTML=`<div class="notice warn">${esc(data?.error||m)}</div>`;return}
+    S.cwOpts=S.cwOpts||{};S.cwOpts[t]=data.options;
+    out.innerHTML=data.options.map((op,i)=>`<div class="cw-opt" style="margin-top:8px"><div class="cw-lbl">Option ${i+1}${op.label?` · ${esc(op.label)}`:""}</div><pre>${esc(op.text)}</pre><div style="display:flex;gap:6px"><button type="button" class="btn sm primary" data-cwuse="${t}|${i}">${t==="dp-caption"?"Use as caption":"Add to brief"}</button><button type="button" class="btn sm" data-cwcopy="${t}|${i}">Copy</button></div></div>`).join("")+`<div class="muted" style="font-size:12px;margin-top:6px">${data.left!=null?`${data.left} drafts left for you today · `:""}AI drafts can be wrong: check names, prices, dates and offers before it goes to the client.</div>`;return}
+  const u=e.target.closest("[data-cwuse]");if(u){e.preventDefault();e.stopPropagation();const[t,i]=u.dataset.cwuse.split("|"),op=S.cwOpts?.[t]?.[+i];if(!op)return;
+    if(t==="dp-caption"){const ta=$("#dp-caption");ta.value=op.text;ta.dispatchEvent(new Event("input",{bubbles:true}));toast("Caption added. Save the post to keep it.");return}
+    const ed=$("#"+t);if(!ed)return;const kindL=(CW_KINDS.find(k=>k[0]===$("#cwk-"+t)?.value)||[,"Copy"])[1].split(":")[0];
+    ed.insertAdjacentHTML("beforeend",`<h3>${esc(kindL)} (draft copy)</h3><p>${esc(op.text).replace(/\n/g,"<br>")}</p>`);ed.dispatchEvent(new Event("input",{bubbles:true}));toast("Added to the brief. Edit it as you like.");return}
+  const cp=e.target.closest("[data-cwcopy]");if(cp){e.preventDefault();e.stopPropagation();const[t,i]=cp.dataset.cwcopy.split("|"),op=S.cwOpts?.[t]?.[+i];if(!op)return;try{await navigator.clipboard.writeText(op.text);toast("Copied")}catch(_){toast("Couldn't copy: select the text instead")}return}
+},true);
+async function showCopyUsage(){
+  const since=addDays(todayISO(),-29);
+  const {data,error}=await sb.from("copy_drafts").select("at,person,client,kind,ok,in_tokens,out_tokens").gte("at",since).order("at",{ascending:false}).limit(5000);
+  if(error){toast(errMsg(error,"Couldn't load AI usage"));return}
+  const rows=data||[],ok=rows.filter(r=>r.ok);
+  const grp=k=>{const m={};for(const r of ok){const x=r[k]||"Internal";m[x]=m[x]||{n:0,today:0};m[x].n++;if(String(r.at).slice(0,10)===todayISO())m[x].today++}return Object.entries(m).sort((a,b)=>b[1].n-a[1].n)};
+  const tok=ok.reduce((a,r)=>a+(r.in_tokens||0)*4+(r.out_tokens||0)*20,0)/1e6; // US$ at $4 in / $20 out per million tokens
+  const tbl=(h,g)=>`<table><thead><tr><th>${h}</th><th>Drafts (30 days)</th><th>Today</th></tr></thead><tbody>${g.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.n}</td><td>${v.today}</td></tr>`).join("")||`<tr><td colspan="3" class="muted">No drafts yet.</td></tr>`}</tbody></table>`;
+  $("#drawerHost").innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cwu"><header><div><div class="eyebrow">Only you see this</div><h2 id="cwu">AI copy usage</h2></div><button class="btn ghost" data-close="1" aria-label="Close">✕</button></header>
+  <div class="content"><p class="muted">Last 30 days: ${ok.length} sets of drafts written${rows.length-ok.length?`, ${rows.length-ok.length} failed`:""}. Approximate AI cost: US$ ${tok.toFixed(2)} (about ₹${Math.round(tok*86)}). Limit: 50 per person per day.</p>
+  <div class="section-title">By person</div><div class="scroll">${tbl("Person",grp("person"))}</div>
+  <div class="section-title" style="margin-top:14px">By brand</div><div class="scroll">${tbl("Brand",grp("client"))}</div></div>
+  <footer><button class="btn" data-close="1">Close</button></footer></aside>`;
+}
+document.addEventListener("click",e=>{if(e.target.closest("[data-cwusage]")){e.preventDefault();showCopyUsage()}});
 function rtEditor(id,html,ph){
   return`<div class="rt-wrap" data-rtwrap="${id}"><div class="rt-bar" role="toolbar" aria-label="Formatting">
     <button type="button" data-rt="bold" title="Bold (Ctrl+B)"><b>B</b></button><button type="button" data-rt="italic" title="Italic (Ctrl+I)"><i>I</i></button><button type="button" data-rt="underline" title="Underline (Ctrl+U)"><u>U</u></button><button type="button" data-rt="strikeThrough" title="Strike through"><s>S</s></button>
@@ -5300,13 +5365,13 @@ function briefCard(t){
   <div class="brief-card rt" data-openbrief="${esc(t._id)}" tabindex="0" role="button" aria-label="Open the full brief" title="Click to open the full brief">${html||`<span class="empty">No brief yet.${canEditTask(t)==="full"?" Click to write one.":""}</span>`}</div></div>`;
 }
 function openBrief(id,edit){
-  const t=S.tasks.find(x=>x._id===id);if(!t)return;
+  const t=S.tasks.find(x=>x._id===id);if(!t)return;S.briefId=id;
   const can=canEditTask(t)==="full";edit=edit&&can;
   $("#briefHost")?.remove();
   const host=document.createElement("div");host.id="briefHost";
   host.innerHTML=`<div class="scrim" data-briefclose="1" style="z-index:40"></div><div class="bmodal" role="dialog" aria-modal="true" aria-labelledby="bm-t">
   <header><div style="min-width:0"><div class="eyebrow">${esc(t.id)} · ${esc(t.client)}${t.owner?` · ${esc(first(t.owner))}`:""}</div><h2 id="bm-t" style="margin:4px 0 0;font-size:20px">Brief: ${esc(t.title)}</h2></div><button class="btn ghost" data-briefclose="1" aria-label="Close">✕</button></header>
-  <div class="bbody">${edit?rtEditor("bm-ed",renderBrief(t.brief),"Write the brief: what to make, size, copy, references (links and pictures)…"):`<div class="rt">${renderBrief(t.brief)||'<p class="muted">No brief yet.</p>'}</div>`}</div>
+  <div class="bbody">${edit?rtEditor("bm-ed",renderBrief(t.brief),"Write the brief: what to make, size, copy, references (links and pictures)…")+copyHelper("bm-ed"):`<div class="rt">${renderBrief(t.brief)||'<p class="muted">No brief yet.</p>'}</div>`}</div>
   <footer>${edit?`<span class="muted" style="margin-right:auto;font-size:12.5px;align-self:center">Paste or drop pictures straight in · Ctrl+B bold · Ctrl+K link · Ctrl+click a link to open it</span><button class="btn" data-briefclose="1">Cancel</button><button class="btn primary" data-briefsave="${esc(t._id)}">Save brief</button>`:`${can?`<button class="btn" data-briefedit="${esc(t._id)}">✎ Edit</button>`:""}<button class="btn primary" data-briefclose="1">Close</button>`}</footer></div>`;
   document.body.appendChild(host);
   setTimeout(()=>{const ed=$("#bm-ed");if(ed){ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r)}else host.querySelector("[data-briefclose].btn.primary,[data-briefclose]")?.focus()},30);
@@ -5749,7 +5814,7 @@ function openPost(id){
     ${(()=>{const mb=moodboardOf(p.client,String(p.date||"").slice(0,7));return mb?`<div class="field full mb-inpost"><label>Moodboard for ${esc(monthName(String(p.date).slice(0,7)))}</label><a href="${esc(mb.url)}" target="_blank" rel="noopener noreferrer">🎨 Open moodboard (${esc(linkHost(mb.url))}) ↗</a>${mb.label?`<span class="muted" style="font-size:12px">${esc(mb.label)}</span>`:""}</div>`:""})()}
     ${dum?DUMMY_NOTE:""}${!dum&&canPlanPosts(p.client)?`<div class="field"><label for="dp-time">Posting time</label><input id="dp-time" type="time" step="300" value="${esc(p.postTime||"")}"></div><div class="field"><label for="dp-date">Goes live on</label><input id="dp-date" type="date" value="${esc(String(p.date||"").slice(0,10))}"></div>${(()=>{const sl=slotsFor(p.client,p.platform);return sl?.times?.length?`<div class="field full pt-sugg"><span class="muted">${esc(p.client)} usually posts on ${esc(p.platform)} at</span> ${sl.times.map(t=>`<button class="pt-pick ${p.postTime===t?"on":""}" data-ptpickp="${t}">${t12(t)}</button>`).join("")}</div>`:`<div class="field full pt-sugg"><span class="muted">No usual ${esc(p.platform||"")} times for ${esc(p.client)} yet.</span> <button class="btn sm ghost" data-slots="${esc(p.client)}">Set posting times</button></div>`})()}`:p.postTime?ro("Posting time",t12(p.postTime)):""}
     ${can?`<div class="field"><label for="dp-status">Stage</label><select id="dp-status">${POST_STATUSES.map(s=>`<option ${s===p.status?"selected":""}>${s}</option>`).join("")}</select></div>`:ro("Stage",p.status)}
-    ${plan?`<div class="field"><label for="dp-platform">Platform</label><select id="dp-platform">${[...new Set([...POST_PLATFORMS,p.platform].filter(Boolean))].map(x=>`<option ${x===p.platform?"selected":""}>${esc(x)}</option>`).join("")}</select></div><div class="field"><label for="dp-format">Format</label><select id="dp-format">${[...new Set([...POST_FORMATS,p.format].filter(Boolean))].map(x=>`<option ${x===p.format?"selected":""}>${esc(x)}</option>`).join("")}</select></div><div class="field full"><label for="dp-pillar">Content pillar</label><input id="dp-pillar" value="${esc(p.pillar||"")}" placeholder="e.g. Christmas, Product, Behind the scenes"></div><div class="field full"><label for="dp-caption">Post idea / caption</label><textarea id="dp-caption" style="min-height:80px">${esc(p.caption||"")}</textarea></div>${ro("Designer / editor",p.designer)}`:ro("Designer / editor",p.designer)+ro("Content pillar",p.pillar)}${ro("Internal approval",fmtD(p.intApproval))}${ro("Client approval",fmtD(p.clientApproval))}
+    ${plan?`<div class="field"><label for="dp-platform">Platform</label><select id="dp-platform">${[...new Set([...POST_PLATFORMS,p.platform].filter(Boolean))].map(x=>`<option ${x===p.platform?"selected":""}>${esc(x)}</option>`).join("")}</select></div><div class="field"><label for="dp-format">Format</label><select id="dp-format">${[...new Set([...POST_FORMATS,p.format].filter(Boolean))].map(x=>`<option ${x===p.format?"selected":""}>${esc(x)}</option>`).join("")}</select></div><div class="field full"><label for="dp-pillar">Content pillar</label><input id="dp-pillar" value="${esc(p.pillar||"")}" placeholder="e.g. Christmas, Product, Behind the scenes"></div><div class="field full"><label for="dp-caption">Post idea / caption</label><textarea id="dp-caption" style="min-height:80px">${esc(p.caption||"")}</textarea>${copyHelper("dp-caption",true)}</div>${ro("Designer / editor",p.designer)}`:ro("Designer / editor",p.designer)+ro("Content pillar",p.pillar)}${ro("Internal approval",fmtD(p.intApproval))}${ro("Client approval",fmtD(p.clientApproval))}
     ${can?`<div class="field full"><label for="dp-media">Media / Canva link</label><input id="dp-media" value="${esc(p.media||"")}"></div><div class="field full"><label for="dp-url">Post URL (after publishing)</label><input id="dp-url" value="${esc(p.url||"")}"></div>`:ro("Media link",p.media)+ro("Post URL",p.url)}
   </div></div>
   ${!dum&&canMarkPosted(p)?`<div class="content" style="padding-top:0"><div class="section-title">${isDelivered(p)?"Posted · delivered":"Mark as posted"}</div>
@@ -5775,7 +5840,7 @@ function openNew(){
     <div class="field"><label for="n-owner">Who does it <span class="muted" id="n-hint"></span></label><select id="n-owner"><option value="">Auto: brand's designer (primary, then backup)</option>${owners.map(o=>`<option value="${esc(o)}" ${isEmp&&o===me?"selected":""}>${esc(o)}${isEmp&&o===me?" (me)":""}</option>`).join("")}</select></div>
     <div class="field"><label for="n-due" id="n-duelabel">Due date</label><input id="n-due" type="date" value="${todayISO()}"></div>
     <div class="field"><label for="n-pri">Priority</label><select id="n-pri">${PRIS.map((x,i)=>`<option ${i===1?"selected":""}>${x}</option>`).join("")}</select></div>
-    <div class="field full"><label for="n-brief">Brief</label>${rtEditor("n-brief","",isEmp?"What you are doing and why":"Size, copy on creative, references, what good looks like")}</div>
+    <div class="field full"><label for="n-brief">Brief</label>${rtEditor("n-brief","",isEmp?"What you are doing and why":"Size, copy on creative, references, what good looks like")}${copyHelper("n-brief")}</div>
     <div class="field full" id="n-shoot" hidden><div class="notice">Shoot request: goes straight to Production (${esc(shootOwner()||"the shoot team")}) and the Operations Manager. Raise it at least ${SHOOT_LEAD} days before the shoot. Production, the Operations Manager and the brand's Account Manager can change it later.</div>
       <div class="form" style="margin-top:10px">
       <div class="field"><label for="s-kind">Shoot type *</label><select id="s-kind"><option value="">Pick one</option>${SHOOT_KINDS.map(x=>`<option>${x}</option>`).join("")}</select></div>
