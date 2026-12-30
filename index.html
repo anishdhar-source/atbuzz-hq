@@ -765,7 +765,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-25a";
+const HQ_BUILD="2026-12-30a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -861,6 +861,12 @@ function managerScope(name){
 }
 const isDummy=x=>String(x?.id||x?._id||"").startsWith("DUMMY-");
 const DUMMY_NOTE=`<div class="notice warn"><b>DUMMY · example only.</b> This is a sample to learn from. Everyone can view it, but nobody can change it.</div>`;
+function canReopen(t){
+  if(!S.canWrite||isDummy(t)||S.isClient||t.status!=="Done")return false;
+  const r=role();if(["ceo","ops","manager"].includes(r))return true;
+  if([t.raisedBy,t.am,t.owner].includes(S.me))return true;
+  const c=S.clients.find(x=>x.name===t.client);return !!c&&isAmOf(c,S.me);
+}
 function canEditTask(t){
   if(!S.canWrite||isDummy(t))return false;
   const r=role();
@@ -5113,7 +5119,8 @@ function vHow(){
     ["In progress","The owner starts","Owner: designer, editor, shoot team, SEO, ads, web or influencer","Start work","Everyone on the client can see it is being worked on."],
     ["Internal review","The owner hands in the work","Owner","Send for review","They add the output link (Canva, Drive, report). It lands in the manager's Approvals."],
     ["Client approval","The manager checks it and sends it on","Account Manager or Creative Head","Approve, send to client","Not right yet? Ask for changes. It goes back to the owner with feedback and the revision round goes up by one."],
-    ["Done","The client says yes","Account Manager (or the owner, for self-added work)","Client approved / Mark done","It counts in Done this week, the owner's on-time rate and the client's monthly output."]
+    ["Done","The client says yes","Account Manager (or the owner, for self-added work)","Client approved / Mark done","It counts in Done this week, the owner's on-time rate and the client's monthly output."],
+    ["Reopened","Changes come in after it was marked Done","Account Manager, the person who raised it, the owner, managers or Operations","Open the task → ↺ Reopen for changes, with what needs to change","It goes back to In progress with a new revision round, and the owner gets an email. It moves to Done again when finished."]
   ];
   const chain=(title,ids,note)=>{const ts=ids.map(id=>S.tasks.find(x=>x.id===id)).filter(Boolean);if(!ts.length)return"";
     return`<div style="display:flex;flex-direction:column;gap:8px"><div><b>${title}</b> <span class="muted">· ${note}</span></div><div class="chain">${ts.map((x,i)=>`${i?'<span class="to" aria-hidden="true">→</span>':""}<button class="link" data-task="${esc(x._id)}"><span class="rowline"><span class="mono">${esc(x.id)}</span><span class="tag">${esc(x.dept)}</span></span><span class="t">${esc(x.title)}</span><span class="p">${esc(x.raisedBy)} → <b>${esc(x.owner)}</b></span><span>${statusChip(x.status)}</span>${x.remarks?`<span class="p">${esc(x.remarks)}</span>`:""}</button>`).join("")}</div></div>`};
@@ -5758,6 +5765,7 @@ function openTask(id,opts={}){
     </div>
     ${isShootTask(t)?shootPanel(t):""}
     ${flagsPanel(t)}
+    ${canReopen(t)?`<div class="notice" id="reopenBox" style="margin-top:12px"><b>Changes needed on this?</b> Reopen it and it goes back to ${esc(first(t.owner)||"the owner")} as In progress, with a new revision round.<div class="field full" style="margin-top:8px"><label for="d-reopen">What needs to change?</label><textarea id="d-reopen" placeholder="e.g. Client wants the price changed on slide 2"></textarea></div><button class="btn sm primary" style="margin-top:8px" data-reopen="${esc(t._id)}">↺ Reopen for changes</button></div>`:""}
     ${brief.length?`<div class="section-title">Creative brief</div><div class="form">${brief.map(([l,k])=>ro(l,k==="postDate"?fmtD(t[k]):t[k])).join("")}</div>`:""}
     <div class="section-title">Details</div>
     <div class="form">${ro("Added by",t.raisedBy)}${ro("Added on",fmtD(t.raised))}${ro("Type",t.type)}${ro("Revision round",t.revision??0)}${t.doneOn?ro("Done on",fmtD(t.doneOn)):""}${t.approvedBy?ro("Approved by",t.approvedBy):""}</div>
@@ -6221,6 +6229,9 @@ document.addEventListener("click",async e=>{
   if(d.tlgroup){S.tlGroup=d.tlgroup;render();return}
   if(d.brandtl){closeDrawer();S.tab="work";S.workMode="timeline";S.tlGroup="client";S.tlStart=null;Object.assign(S.filters,{q:"",client:d.brandtl,owner:"",dept:"",status:"all"});render();window.scrollTo(0,0);return}
   if(d.tlmove!==undefined){const t=todayISO();S.tlStart=d.tlmove==="0"?null:addDays(S.tlStart||addDays(weekStartOf(t),-7),+d.tlmove*7);render();return}
+  if(d.reopen){if(blockedWrite())return;const t=S.tasks.find(x=>x._id===d.reopen);if(!t)return;const why=$("#d-reopen")?.value.trim();if(!why){$("#d-reopen")?.focus();toast("Write what needs to change first");return}
+    const {data,error}=await sb.rpc("reopen_task",{p_id:t.id,p_reason:why});if(error||!data){toast(errMsg(error,"Couldn't reopen"));return}
+    applyRow("tasks",Array.isArray(data)?data[0]:data);toast(`Reopened. Back with ${first(t.owner)||"the owner"} as In progress`);closeDrawer();render();return}
   if(d.task){openTask(d.task,{focus:d.focus,block:d.block});return}
   if(d.post){openPost(d.post);return}
   if(d.new){openNew();return}
