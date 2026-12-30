@@ -765,7 +765,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-30a";
+const HQ_BUILD="2026-12-30b";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -865,7 +865,7 @@ function canReopen(t){
   if(!S.canWrite||isDummy(t)||S.isClient||t.status!=="Done")return false;
   const r=role();if(["ceo","ops","manager"].includes(r))return true;
   if([t.raisedBy,t.am,t.owner].includes(S.me))return true;
-  const c=S.clients.find(x=>x.name===t.client);return !!c&&isAmOf(c,S.me);
+  const c=S.clients.find(x=>x.name===t.client);return !!c&&(isAmOf(c,S.me)||[c.designer,c.designer2].includes(S.me)||extrasOf(c.name,"designer").includes(S.me));
 }
 function canEditTask(t){
   if(!S.canWrite||isDummy(t))return false;
@@ -5120,7 +5120,7 @@ function vHow(){
     ["Internal review","The owner hands in the work","Owner","Send for review","They add the output link (Canva, Drive, report). It lands in the manager's Approvals."],
     ["Client approval","The manager checks it and sends it on","Account Manager or Creative Head","Approve, send to client","Not right yet? Ask for changes. It goes back to the owner with feedback and the revision round goes up by one."],
     ["Done","The client says yes","Account Manager (or the owner, for self-added work)","Client approved / Mark done","It counts in Done this week, the owner's on-time rate and the client's monthly output."],
-    ["Reopened","Changes come in after it was marked Done","Account Manager, the person who raised it, the owner, managers or Operations","Open the task → ↺ Reopen for changes, with what needs to change","It goes back to In progress with a new revision round, and the owner gets an email. It moves to Done again when finished."]
+    ["Reopened","Changes come in after it was marked Done","The brand's Account Managers and designers, the person who raised it, managers or Operations","Open the task → ↺ Reopen for changes, with what needs to change","It goes back to In progress with a new revision round, and the owner gets an email. It moves to Done again when finished."]
   ];
   const chain=(title,ids,note)=>{const ts=ids.map(id=>S.tasks.find(x=>x.id===id)).filter(Boolean);if(!ts.length)return"";
     return`<div style="display:flex;flex-direction:column;gap:8px"><div><b>${title}</b> <span class="muted">· ${note}</span></div><div class="chain">${ts.map((x,i)=>`${i?'<span class="to" aria-hidden="true">→</span>':""}<button class="link" data-task="${esc(x._id)}"><span class="rowline"><span class="mono">${esc(x.id)}</span><span class="tag">${esc(x.dept)}</span></span><span class="t">${esc(x.title)}</span><span class="p">${esc(x.raisedBy)} → <b>${esc(x.owner)}</b></span><span>${statusChip(x.status)}</span>${x.remarks?`<span class="p">${esc(x.remarks)}</span>`:""}</button>`).join("")}</div></div>`};
