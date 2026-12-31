@@ -9,6 +9,11 @@
 <title>At Buzz HQ</title>
 <link rel="icon" type="image/png" href="brand/atbuzz-icon.png">
 <link rel="apple-touch-icon" href="brand/atbuzz-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="At Buzz HQ">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
 <style>
@@ -765,7 +770,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-30b";
+const HQ_BUILD="2026-12-31a";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
