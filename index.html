@@ -173,6 +173,15 @@ tbody tr.click:hover td{background:var(--sunk)}
 .brief-card .empty{color:var(--muted);font-style:italic}
 .brief-open{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .cw{margin-top:8px}.cw-panel{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface-2,var(--surface));display:grid;gap:10px}.cw-row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.cw-row .field{flex:1;min-width:160px;margin:0}.cw-opt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}.cw-opt pre{white-space:pre-wrap;font:inherit;margin:6px 0 8px}.cw-opt .cw-lbl{font-size:12px;font-weight:600;color:var(--muted)}.cw-voice{font-size:12.5px}
+.svc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.svc-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface);display:flex;flex-direction:column;gap:8px}
+.svc-top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.svc-f{display:grid;grid-template-columns:1fr 1fr;gap:8px}.svc-f label,.svc-wide{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.svc-f label:has(textarea){grid-column:1/-1}.svc-f input,.svc-f textarea,.svc-wide input,.svc-wide textarea{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:100%;box-sizing:border-box}
+.svc-ck{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:13px}.svc-ck label{display:flex;gap:6px;align-items:center}
+.svc-bar{height:8px;border-radius:99px;background:var(--sunk);overflow:hidden;margin-top:6px}.svc-bar i{display:block;height:100%;background:var(--green)}
+.svc-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.svc-txt{grid-column:1/-1;font-size:13px}.svc-txt span{color:var(--muted);font-size:12px}.svc-txt p{margin:2px 0;white-space:pre-line}
+.svc-cklist{list-style:none;padding:0;margin:6px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px;font-size:14px}.svc-cklist li:not(.done){color:var(--muted)}
 .rt-wrap{border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;min-height:0}
 .rt-note{font-size:12px;padding:6px 10px;border-top:1px solid var(--line)}
 .rt-bar{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1;border-radius:12px 12px 0 0}
@@ -770,7 +779,7 @@ body:has(.authwrap) .top{display:none}
  paint();})();
 const APP_HOME=location.origin+location.pathname.replace(/[^/]*$/,"");
 /* self-update: a tab left open on an old version reloads itself when nobody is mid-edit */
-const HQ_BUILD="2026-12-31a";
+const HQ_BUILD="2026-12-31b";
 setInterval(async()=>{try{if(document.hidden)return;const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});const t=await r.text();const m=t.match(/const HQ_BUILD="([^"]+)"/);
   if(m&&m[1]!==HQ_BUILD){const busy=document.querySelector("#drawerHost .drawer,.wmodal")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");if(!busy)location.reload()}}catch(e){}},10*60e3);
 /* approval deep links: <app>?post=<id> opens that post (staff) or its approval card (brand) */
@@ -962,7 +971,7 @@ async function loadShootComments(id){
 function splitPeople(){S.team=S.allPeople.filter(p=>p.active!==false);S.former=S.allPeople.filter(p=>p.active===false&&p.role!=="client")}
 function setSync(text,live){const el=$("#sync");el.className="sync"+(live?" live":"");el.querySelector("span").textContent=text}
 const CFG=window.ABHQ_CONFIG||{};
-const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback","designer_drive","output_updates","todos","task_flags"];
+const TABLES=["official_attendance","people","clients","tasks","posts","reports","delivery_checks","leaves","leads","kras","workdays","bills","kra_reviews","client_forms","client_links","client_team","offices","work_updates","app_settings","sops","sop_acks","calendar_blocks","notes","posting_slots","client_feedback","designer_drive","output_updates","todos","task_flags","service_updates"];
 const camel=k=>k.replace(/_([a-z0-9])/g,(m,c)=>c.toUpperCase());
 const snakeK=k=>k.replace(/[A-Z]/g,m=>"_"+m.toLowerCase());
 function fromRow(r){const o={};for(const k in r){if(r[k]!==null)o[camel(k)]=r[k]}o._id=r.id;return o}
@@ -1029,7 +1038,7 @@ async function loadTable(t){
   if(t==="todos")q=q.or(`done.eq.false,day.gte.${addDays(todayISO(),-10)}`);
   let data,error;try{({data,error}=await q)}catch(e){error=e}
   if(error){console.warn(t,error);
-    {const ln={people:"allPeople",delivery_checks:"checks",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",work_updates:"workUpdates",official_attendance:"official",app_settings:"appSettings",posting_slots:"slots",client_feedback:"feedback",sop_acks:"sopAcks",task_flags:"taskFlags"}[t]||t;
+    {const ln={people:"allPeople",delivery_checks:"checks",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",work_updates:"workUpdates",official_attendance:"official",app_settings:"appSettings",posting_slots:"slots",client_feedback:"feedback",sop_acks:"sopAcks",task_flags:"taskFlags",service_updates:"svc"}[t]||t;
      if(Array.isArray(S[ln])&&S[ln].length){setSync("Reconnecting…",false);clearTimeout(reloadT[t]);reloadT[t]=setTimeout(async()=>{if(started&&await loadTable(t)){setSync("Live",true);render()}},10000);return true}}
     if(t==="kra_reviews"){S.kraReviews=[];return true}
     if(t==="client_forms"){S.forms=[];return true}
@@ -1048,6 +1057,7 @@ async function loadTable(t){
     if(t==="output_updates"){S.outputs=[];return true}
     if(t==="todos"){S.todos=[];return true}
     if(t==="task_flags"){S.taskFlags=[];return true}
+    if(t==="service_updates"){S.svc=[];return true}
     if(["leaves","leads","kras","workdays","bills"].includes(t)){S[t]=[];return true}setSync("Couldn't load "+t,false);return false}
   const rows=data.map(fromRow);
   if(t==="people"){S.allPeople=rows;splitPeople()}
@@ -1065,6 +1075,7 @@ async function loadTable(t){
   else if(t==="output_updates")S.outputs=rows;
   else if(t==="todos")S.todos=rows;
   else if(t==="task_flags")S.taskFlags=rows;
+  else if(t==="service_updates")S.svc=rows;
   else if(t==="kra_reviews")S.kraReviews=rows;
   else if(t==="client_forms")S.forms=rows;
   else if(t==="client_links")S.links=rows;
@@ -1092,7 +1103,7 @@ function applyRow(t,row,removed){
   if(t==="client_team"){const k=r=>r.client+"|"+r.person+"|"+r.role;const list=S.clientTeam.filter(x=>k(x)!==k(row));if(!removed)list.push(fromRow(row));S.clientTeam=list;return}
   const key=(t==="clients"||t==="offices")?"name":"id";
   if(t==="designer_drive"){queueReload(t);return}
-  const listName={todos:"todos",people:"allPeople",clients:"clients",tasks:"tasks",posts:"posts",reports:"reports",delivery_checks:"checks",leaves:"leaves",leads:"leads",kras:"kras",workdays:"workdays",bills:"bills",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",offices:"offices",work_updates:"workUpdates",app_settings:"appSettings",sops:"sops",notes:"notes",client_feedback:"feedback",output_updates:"outputs",task_flags:"taskFlags"}[t];
+  const listName={todos:"todos",people:"allPeople",clients:"clients",tasks:"tasks",posts:"posts",reports:"reports",delivery_checks:"checks",leaves:"leaves",leads:"leads",kras:"kras",workdays:"workdays",bills:"bills",kra_reviews:"kraReviews",client_forms:"forms",client_links:"links",client_team:"clientTeam",offices:"offices",work_updates:"workUpdates",app_settings:"appSettings",sops:"sops",notes:"notes",client_feedback:"feedback",output_updates:"outputs",task_flags:"taskFlags",service_updates:"svc"}[t];
   const list=(S[listName]||[]).slice();
   const idx=list.findIndex(x=>(key==="name"?x.name:x._id)===row[key]);
   if(removed){if(idx>=0)list.splice(idx,1)}
@@ -1337,6 +1348,7 @@ function tabsFor(){
   if(isLoginMgr(S.me)&&!t.some(x=>x[0]==="access"))t.splice(t.findIndex(x=>x[0]==="sop"),0,["logins","Logins"]);
   if(["ceo","manager","hr"].includes(role())){const hi=t.findIndex(x=>x[0]==="how");t.splice(hi<0?t.length:hi,0,["history","Change history"])}
   {const li=t.findIndex(x=>x[0]==="links"),hi=t.findIndex(x=>x[0]==="how");t.splice(li>=0?li+1:hi>=0?hi:t.length,0,["outputs","Output links"+(ouDue(S.me).length?" •":"")])}
+  if(svcMine().length){const oi=t.findIndex(x=>x[0]==="outputs");t.splice(oi+1,0,["svc","Service updates"+(svcDue().length?" •":"")])}
   if(canSeeRevenue()){const bi=t.findIndex(x=>x[0]==="bills"||x[0]==="delivery");t.splice(bi<0?1:bi+1,0,["revenue","₹ On paper vs actual"])}return t;
 }
 function tabsForBase(){
@@ -1365,7 +1377,7 @@ function tabsForBase(){
   if(canLinksTab())t.push(["links","Brand links"]);
   t.push(["done","Done"]);if(hasKra(me)||reportsTree(me).size>1)t.push(["kra",hasKra(me)&&reportsTree(me).size===1?"My KRA & KPI":"KRA & KPI"]);if(!prod)t.push(["how","How work moves"]);return t;
 }
-const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"mou": "target","todo": "check", "overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "outputs": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "logins": "key", "history": "clock", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt", "p-shoots": "camera", "p-creators": "users"};
+const NAV_ICON_P={"home": "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", "sun": "M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "check": "M4 12l5 5L20 6", "list": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", "inbox": "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", "send": "M22 2 11 13M22 2l-7 20-4-9-9-4z", "users": "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8", "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "pen": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "cycle": "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5", "clock": "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "note": "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5", "done": "M22 11v1a10 10 0 1 1-6-9.2M22 4 12 14l-3-3", "chart": "M4 20V10M10 20V4M16 20v-7M22 20H2", "cal": "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4", "link": "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1", "clip": "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4", "star": "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", "truck": "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "receipt": "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3", "rupee": "M6 4h12M6 9h12M14 4c3 0 4 2.5 4 5s-2 5-6 5H8l8 7", "globe": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 3 3.5 6 3.5 9s-1 6-3.5 9c-2.5-3-3.5-6-3.5-9s1-6 3.5-9z", "bars": "M3 6h12M3 12h18M3 18h8", "trend": "M3 17l6-6 4 4 8-8M15 7h6v6", "target": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01", "swap": "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", "key": "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 8h.01", "book": "M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z", "lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "help": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "camera": "M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "chat": "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z", "moon": "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"};const NAV_ICON={"mou": "target","todo": "check", "overview": "home", "today": "sun", "mine": "check", "shoots": "camera", "approvals": "inbox", "work": "list", "raised": "send", "myteam": "users", "desk": "grid", "pieces": "pen", "cycle": "cycle", "schedule": "clock", "notes": "note", "done": "done", "clients": "chart", "calendar": "cal", "links": "link", "outputs": "link", "forms": "clip", "pipeline": "star", "delivery": "truck", "bills": "receipt", "revenue": "rupee", "portal": "globe", "team": "bars", "perf": "trend", "attendance": "clock", "kra": "target", "handover": "swap", "setup": "sliders", "access": "key", "logins": "key", "history": "clock", "sop": "book", "vault": "lock", "how": "help", "p-home": "home", "p-fb": "chat", "p-onb": "clip", "p-off": "chat", "p-work": "list", "p-cal": "cal", "p-rep": "chart", "p-bills": "receipt", "p-shoots": "camera", "p-creators": "users","svc": "trend","p-svc": "trend"};
 const navIcon=k=>NAV_ICON[k]?`<svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAV_ICON_P[NAV_ICON[k]]}"/></svg>`:"";
 function openDeepPost(tries=0){
   if(document.querySelector(".wmodal")&&tries<200){setTimeout(()=>openDeepPost(tries+1),600);return}
@@ -1377,7 +1389,7 @@ function openDeepPost(tries=0){
   if(tabsFor().some(t=>t[0]==="calendar")){S.tab="calendar";render()}openPost(id);
 }
 const NAV_FOOT=`<div class="navfoot" aria-hidden="true"><span>At Buzz is part of</span><img src="brand/atraski-india-white.png" alt="" width="132" height="30"></div>`;
-const NAV_GROUPS=[["Work",["todo","overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","mou","calendar","links","outputs","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","logins","history","sop","vault","how"]],["More",null]];
+const NAV_GROUPS=[["Work",["todo","overview","today","mine","shoots","approvals","work","raised","myteam","desk","pieces","cycle","schedule","notes","done"]],["Clients",["clients","mou","calendar","links","outputs","svc","forms","pipeline","delivery","bills","revenue","portal"]],["People",["team","perf","attendance","kra","handover"]],["Admin",["setup","access","logins","history","sop","vault","how"]],["More",null]];
 function tabCounts(){
   const c={},r=role(),me=S.me;
   if(r==="manager"){const sc=managerScope(me);c.approvals=sc.tasks.filter(t=>t.status==="Internal review").length;c.work=sc.tasks.filter(isOpen).length}
@@ -1429,7 +1441,7 @@ function renderView(){
   if(!S.identityKnown||!S.live){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>Loading your workspace</h1><p>Tasks, posts, clients and the team load from the shared workspace.</p></div></div>`;return}
   if(!S.team.length){v.innerHTML=`<div class="head"><div><div class="eyebrow">At Buzz HQ</div><h1>No team yet</h1><p>Add your team in Supabase first (see SETUP.md).</p></div></div>`;return}
   if(S.tab==="notes"&&S.noteEdit&&$("#nt-body")&&!S.noteRerender)return;S.noteRerender=false;
-  const fn={mou:vMou,todo:vTodo,history:vHistory,links:vLinks,outputs:vOutputs,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,"p-shoots":vPShoots,"p-creators":vPCreators,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,logins:vLogins,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,revenue:vRevenue,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
+  const fn={mou:vMou,todo:vTodo,history:vHistory,links:vLinks,outputs:vOutputs,forms:vForms,"p-onb":()=>vPForm("onboarding"),"p-off":()=>vPForm("offboarding"),bills:vBills,"p-bills":vPBills,"p-shoots":vPShoots,"p-creators":vPCreators,svc:vSvc,"p-svc":vPSvc,chat:vChat,attendance:vAttendance,kra:vKra,pipeline:vPipeline,desk:vDesk,perf:vPerf,delivery:vDelivery,shoots:vShoots,myteam:vMyTeam,portal:vPortalAdmin,"p-home":vPHome,"p-work":vPWork,"p-cal":vPCal,"p-rep":vPRep,"p-fb":vPFeedback,setup:vSetup,overview:vOverview,work:vWork,clients:vClients,team:vTeam,access:vAccess,logins:vLogins,today:vToday,approvals:vApprovals,calendar:vCalendar,mine:vMine,pieces:vPieces,raised:vRaised,done:vDone,how:vHow,sop:vSop,vault:vVault,revenue:vRevenue,handover:()=>`<div class="head"><div><div class="eyebrow">HR · CEO</div><h1>Hand-over</h1><p>When someone leaves, moves or is away for long, move everything they hold to another person in one click. If nobody is named, their manager covers.</p></div></div>${handoverPanel()||`<div class="empty">Only the CEO and HR can move people.</div>`}${coverPanel(true)}`,schedule:vSchedule,notes:vNotes,cycle:vCycle}[S.tab]||vMine;
   v.innerHTML=fn();
   if(S.tab==="chat")afterChatRender();
   if(S.tab==="sop")watchSopEnd();
@@ -4589,6 +4601,82 @@ async function saveBill(id,btn){
   if(chk&&chk.billRequestedAt&&!chk.invoiced&&bl.pi_no&&(role()==="finance"||role()==="ceo")){const r=await sb.from("delivery_checks").update({invoiced:true,invoice_no:bl.pi_no,checked_by:S.me}).eq("id",chk._id).select("*");if(r.data?.[0])applyRow("delivery_checks",r.data[0])}
   closeDrawer();render();toast(f.status==="Paid"?"Marked paid":f.status==="Partial"?"Part payment saved":chk?.billRequestedAt&&bl.pi_no?"PI saved. The brand is marked invoiced in Delivery check.":"Bill saved");
 }
+/* ===== Service updates: PM, SEO, Influencer, Website, Production. Monthly numbers + Drive PDF; the client sees a month once Operations approves its delivery ===== */
+const SVC={
+  pm:{n:"Performance Marketing",ic:"📈",dept:["Performance Marketing"],col:"pm",team:"pm",f:[["spend","Ad spend (₹)","n"],["results","Results (leads / sales)","n"],["cpr","Cost per result (₹)","n"],["roas","ROAS (x)","n"],["reach","Reach","n"],["clicks","Clicks","n"]]},
+  seo:{n:"SEO",ic:"🔎",dept:["SEO"],col:"seo",team:"seo",f:[["visitors","Organic visitors","n"],["top10","Keywords in top 10","n"],["blogs","Blogs published","n"],["backlinks","Backlinks built","n"],["wins","Top keyword wins","t"]]},
+  im:{n:"Influencer Marketing",ic:"🤝",dept:["Influencer Marketing"],col:"inf",team:"inf",f:[["creators","Influencers onboarded","n"],["live","Content pieces live","n"],["reach","Reach","n"],["engagement","Engagements","n"]]},
+  web:{n:"Website",ic:"🌐",dept:["Website"],col:"web",team:"web",f:[],ck:["Design approved","Pages built","Content added","Mobile check","Speed & SEO basics","Testing","Website live","Monthly maintenance"]},
+  prod:{n:"Production",ic:"🎬",dept:["Production"],col:"prod",team:"prod",f:[["shoots","Shoots done","n"],["photos","Photos delivered","n"],["videos","Videos delivered","n"]]}
+};
+const SVC_KEYS=Object.keys(SVC);
+const svcTakes=(c,k)=>!!String(c[SVC[k].col]||"").trim()||extrasOf(c.name,SVC[k].team).length>0;
+const svcPeople=(c,k)=>[c[SVC[k].col],...extrasOf(c.name,SVC[k].team)].filter(Boolean);
+function svcCan(c,k){
+  if(!S.canWrite||S.isClient)return false;const r=role(),me=S.me;
+  if(r==="ceo"||isOps(me))return true;
+  if(r==="manager"&&managerScope(me).clients.includes(c.name))return true;
+  if(isAmOf(c,me)||svcPeople(c,k).includes(me))return true;
+  return k==="prod"&&isProduction(me);
+}
+function svcMine(){const out=[];S.clients.filter(c=>c.status!=="Inactive"&&c.status!=="Lost").forEach(c=>SVC_KEYS.forEach(k=>{if(svcTakes(c,k)&&svcCan(c,k))out.push([c,k])}));return out}
+const svcRow=(client,m,k)=>(S.svc||[]).find(x=>x.client===client&&x.month===m&&x.service===k);
+const svcApproved=(client,m)=>!!(S.checks||[]).find(x=>x.client===client&&x.month===m&&x.approvedBy);
+const svcDefMonth=()=>{const t=todayISO();return +t.slice(8,10)<=10?addDays(t.slice(0,7)+"-01",-1).slice(0,7):t.slice(0,7)};
+const svcMonthLabel=m=>new Date(m+"-01T00:00:00").toLocaleDateString("en-IN",{month:"long",year:"numeric"});
+function svcDue(){const t=todayISO();if(+t.slice(8,10)>5)return[];const pm=addDays(t.slice(0,7)+"-01",-1).slice(0,7);return svcMine().filter(([c,k])=>!svcRow(c.name,pm,k)&&svcPeople(c,k).includes(S.me))}
+function svcProgress(client,k,m){const d=SVC[k].dept;const ts=S.tasks.filter(t=>t.client===client&&!isDummy(t)&&(d.includes(t.dept)||(k==="prod"&&t.type==="Shoot"))&&(String(t.due||"").slice(0,7)===m||String(t.doneOn||"").slice(0,7)===m));return{total:ts.length,done:ts.filter(t=>t.status==="Done").length}}
+const fmtNum=v=>v===""||v==null?"—":isNaN(+v)?esc(v):(+v).toLocaleString("en-IN");
+function vSvc(){
+  const m=S.svcMonth||(S.svcMonth=svcDefMonth()),mine=svcMine();
+  const months=[0,1,2,3].map(i=>addDays(todayISO().slice(0,7)+"-01",-28*i).slice(0,7)).filter((x,i,a)=>a.indexOf(x)===i);
+  let h=`<div class="head"><div><div class="eyebrow">Monthly · by the 5th</div><h1>Service updates</h1><p>Performance Marketing, SEO, Influencer Marketing, Website and Production add each brand's monthly numbers and paste the month-end report PDF as a Drive link. The brand sees the month in their portal once Operations approves that month's delivery.</p></div>
+  <div class="seg" role="group" aria-label="Month">${months.map(x=>`<button data-svcm="${x}" aria-pressed="${x===m}">${svcMonthLabel(x).split(" ")[0]}</button>`).join("")}</div></div>`;
+  if(!mine.length)return h+`<div class="empty">No brand has a service you look after.</div>`;
+  SVC_KEYS.forEach(k=>{const rows=mine.filter(x=>x[1]===k);if(!rows.length)return;const s=SVC[k];
+    h+=`<section class="panel"><header><h2>${s.ic} ${s.n}</h2><span class="muted">${rows.length} brand${rows.length>1?"s":""} · ${svcMonthLabel(m)}</span></header><div class="body svc-grid">${rows.map(([c])=>svcCard(c,k,m)).join("")}</div></section>`});
+  return h;
+}
+function svcCard(c,k,m){
+  const s=SVC[k],r=svcRow(c.name,m,k),ok=svcApproved(c.name,m),pg=svcProgress(c.name,k,m),id=esc(c.name+"|"+k);
+  let ck=r?.checklist;if(s.ck&&(!ck||!Object.keys(ck).length)){const prev=(S.svc||[]).filter(x=>x.client===c.name&&x.service===k&&x.month<m).sort((a,b)=>b.month.localeCompare(a.month))[0];ck=prev?.checklist||{}}
+  const seesChecks=(S.checks||[]).length>0;const st=!r?`<span class="chip warn">Not filled</span>`:ok?`<span class="chip ok">Shared with client</span>`:seesChecks?`<span class="chip">Waiting for delivery approval</span>`:`<span class="chip ok">Saved</span>`;
+  return`<div class="svc-card" data-svccard="${id}"><div class="svc-top"><b>${esc(c.name)}</b>${st}</div>
+  <div class="muted" style="font-size:12.5px">${pg.total?`${pg.done}/${pg.total} ${s.n} task${pg.total>1?"s":""} done this month`:`No ${s.n} tasks this month`}${svcPeople(c,k).length?` · ${esc(svcPeople(c,k).join(", "))}`:""}</div>
+  ${s.f.length?`<div class="svc-f">${s.f.map(([fk,l,t])=>`<label><span>${l}</span>${t==="t"?`<textarea data-svcf="${fk}" rows="2">${esc(r?.metrics?.[fk]||"")}</textarea>`:`<input data-svcf="${fk}" inputmode="decimal" value="${esc(r?.metrics?.[fk]??"")}">`}</label>`).join("")}</div>`:""}
+  ${s.ck?`<div class="svc-ck">${s.ck.map(x=>`<label><input type="checkbox" data-svcck="${esc(x)}" ${ck?.[x]?"checked":""}> ${esc(x)}</label>`).join("")}</div>`:""}
+  <label class="svc-wide"><span>What we did and what's next</span><textarea data-svcnote rows="2">${esc(r?.note||"")}</textarea></label>
+  <label class="svc-wide"><span>Month-end report PDF (Google Drive link)</span><input data-svcurl type="url" placeholder="https://drive.google.com/file/d/…" value="${esc(r?.reportUrl||"")}"></label>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="btn sm primary" data-svcsave="${id}">Save</button>${r?`<span class="muted" style="font-size:12px">Saved by ${esc(first(r.updatedBy)||"—")}${r.updatedAt?" · "+fmtD(String(r.updatedAt).slice(0,10)):""}</span>`:""}</div></div>`;
+}
+async function svcSave(b){
+  if(blockedWrite())return;const [client,k]=b.dataset.svcsave.split("|"),card=b.closest("[data-svccard]"),m=S.svcMonth;
+  const metrics={},checklist={};card.querySelectorAll("[data-svcf]").forEach(el=>{const v=el.value.trim();if(v!=="")metrics[el.dataset.svcf]=el.tagName==="TEXTAREA"?v:v.replace(/[,₹\s]/g,"")});
+  card.querySelectorAll("[data-svcck]").forEach(el=>{if(el.checked)checklist[el.dataset.svcck]=true});
+  const url=card.querySelector("[data-svcurl]").value.trim(),note=card.querySelector("[data-svcnote]").value.trim();
+  if(url&&!/^https?:\/\//i.test(url)){toast("Paste the Drive link to the PDF (starting with https://)");return}
+  for(const [fk,l,t] of SVC[k].f)if(t==="n"&&metrics[fk]!==undefined&&isNaN(+metrics[fk])){toast(`${l}: numbers only`);return}
+  b.disabled=true;
+  const {data,error}=await sb.from("service_updates").upsert({client,month:m,service:k,metrics,checklist,note:note||null,report_url:url||null},{onConflict:"client,month,service"}).select("*");
+  b.disabled=false;if(error||!data?.length){toast(errMsg(error,"Couldn't save"));return}
+  applyRow("service_updates",data[0]);toast(svcApproved(client,m)?"Saved · the brand can see it":"Saved · the brand sees it once Operations approves this month's delivery");render();
+}
+function vPSvc(){
+  const g=portalGuard();if(g)return g;
+  const P=S.portal,sv=P.services||{taken:[],updates:[],progress:{}},taken=(sv.taken||[]).filter(k=>SVC[k]);
+  const head=`<div class="head"><div><div class="eyebrow">Client portal · ${esc(P.client)}</div><h1>Services</h1><p>Progress on every service you take with us this month, and each month's results and report once the month is signed off.</p></div></div>`;
+  if(!taken.length)return head+`<div class="empty">Your service updates will appear here.</div>`;
+  return head+taken.map(k=>{const s=SVC[k],pg=sv.progress?.[k]||{total:0,done:0,waiting:0},ups=(sv.updates||[]).filter(u=>u.service===k),last=ups[0],pct=pg.total?Math.round(pg.done/pg.total*100):0;
+    const body=u=>`${s.f.length?`<div class="svc-kpis">${s.f.filter(([fk])=>u.metrics?.[fk]!==undefined&&u.metrics?.[fk]!=="").map(([fk,l,t])=>t==="t"?`<div class="svc-txt"><span>${l}</span><p>${esc(u.metrics[fk])}</p></div>`:`<div class="kpi"><b>${fk==="roas"?fmtNum(u.metrics[fk])+"x":(fk==="spend"||fk==="cpr"?"₹":"")+fmtNum(u.metrics[fk])}</b><span>${l.replace(/ \((₹|x)\)/,"")}</span></div>`).join("")}</div>`:""}
+      ${s.ck?`<ul class="svc-cklist">${s.ck.map(x=>`<li class="${u.checklist?.[x]?"done":""}">${u.checklist?.[x]?"✅":"⬜"} ${esc(x)}</li>`).join("")}</ul>`:""}
+      ${u.note?`<p style="white-space:pre-line;margin:8px 0">${esc(u.note)}</p>`:""}
+      ${u.report_url?`<a class="btn sm" href="${esc(u.report_url)}" target="_blank" rel="noopener noreferrer">📄 Month-end report ↗</a>`:""}`;
+    return`<section class="panel"><header><h2>${s.ic} ${s.n}</h2>${pg.waiting?`<span class="chip info">${pg.waiting} waiting for you</span>`:""}</header><div class="body">
+    ${pg.total?`<div class="svc-prog"><div class="muted" style="font-size:13px">This month: <b>${pg.done}</b> of <b>${pg.total}</b> done</div><div class="svc-bar"><i style="width:${pct}%"></i></div></div>`:`<div class="muted" style="font-size:13px">No work scheduled for this service this month.</div>`}
+    ${last?`<h3 style="margin:14px 0 6px;font-size:15px">${svcMonthLabel(last.month)}</h3>${body(last)}`:`<div class="muted" style="margin-top:10px">The first monthly update appears here once the month is signed off.</div>`}
+    ${ups.length>1?`<details style="margin-top:10px"><summary>Earlier months</summary>${ups.slice(1).map(u=>`<h3 style="margin:12px 0 6px;font-size:14px">${svcMonthLabel(u.month)}</h3>${body(u)}`).join("")}</details>`:""}
+    </div></section>`}).join("");
+}
 function vPShoots(){
   const g=portalGuard();if(g)return g;
   const P=S.portal,sh=P.shoots||[],today=todayISO();
@@ -6234,6 +6322,8 @@ document.addEventListener("click",async e=>{
   if(d.tlgroup){S.tlGroup=d.tlgroup;render();return}
   if(d.brandtl){closeDrawer();S.tab="work";S.workMode="timeline";S.tlGroup="client";S.tlStart=null;Object.assign(S.filters,{q:"",client:d.brandtl,owner:"",dept:"",status:"all"});render();window.scrollTo(0,0);return}
   if(d.tlmove!==undefined){const t=todayISO();S.tlStart=d.tlmove==="0"?null:addDays(S.tlStart||addDays(weekStartOf(t),-7),+d.tlmove*7);render();return}
+  if(d.svcm){S.svcMonth=d.svcm;render();return}
+  if(d.svcsave){await svcSave(b);return}
   if(d.reopen){if(blockedWrite())return;const t=S.tasks.find(x=>x._id===d.reopen);if(!t)return;const why=$("#d-reopen")?.value.trim();if(!why){$("#d-reopen")?.focus();toast("Write what needs to change first");return}
     const {data,error}=await sb.rpc("reopen_task",{p_id:t.id,p_reason:why});if(error||!data){toast(errMsg(error,"Couldn't reopen"));return}
     applyRow("tasks",Array.isArray(data)?data[0]:data);toast(`Reopened. Back with ${first(t.owner)||"the owner"} as In progress`);closeDrawer();render();return}
@@ -6470,7 +6560,7 @@ async function loadPortal(client){
 }
 document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&(S.isClient||S.portalPreview)&&!S.drawer&&!/^p-o/.test(S.tab||"")&&(S.portal||S.portalError)){await loadPortal(S.portalPreview||undefined);render()}});
 function startPortalRefresh(){clearInterval(portalTimer);portalTimer=setInterval(async()=>{if(!document.hidden&&(S.isClient||S.portalPreview)&&!S.drawer&&!/^p-o/.test(S.tab||"")){await loadPortal(S.portalPreview||undefined);render()}},60000)}
-function clientTabs(){const sh=S.portal?.show||{};const t=[["p-home","Overview"],["p-fb","Feedback"]];const of=(S.portal?.forms||[]).filter(f=>f.status==="Open");if(of.some(f=>f.kind==="onboarding"))t.push(["p-onb","Onboarding"]);if(of.some(f=>f.kind==="offboarding"))t.push(["p-off","Feedback"]);if(sh.work)t.push(["p-work","Work tracker"]);if(sh.calendar)t.push(["p-cal","Content calendar"]);if(sh.reports)t.push(["p-rep","Monthly report"]);if(sh.shoots)t.push(["p-shoots","Shoots"]);if(sh.creators)t.push(["p-creators","Influencers & models"]);if(sh.bills)t.push(["p-bills","Bills"]);return t}
+function clientTabs(){const sh=S.portal?.show||{};const t=[["p-home","Overview"],["p-fb","Feedback"]];const of=(S.portal?.forms||[]).filter(f=>f.status==="Open");if(of.some(f=>f.kind==="onboarding"))t.push(["p-onb","Onboarding"]);if(of.some(f=>f.kind==="offboarding"))t.push(["p-off","Feedback"]);if(sh.work)t.push(["p-work","Work tracker"]);if(sh.calendar)t.push(["p-cal","Content calendar"]);if(sh.reports)t.push(["p-rep","Monthly report"]);if(sh.shoots)t.push(["p-shoots","Shoots"]);if(sh.creators)t.push(["p-creators","Influencers & models"]);if(sh.services)t.push(["p-svc","Services"]);if(sh.bills)t.push(["p-bills","Bills"]);return t}
 const PSTAGE=s=>({"Requested":["Planned",""],"In progress":["In progress",""],"Internal review":["In progress",""],"Blocked":["In progress",""],"On hold":["On hold",""],"Client approval":["Waiting for you","info"],"Done":["Delivered","ok"]}[s]||[s,""]);
 const POSTSTAGE=s=>({"Planned":["Planned",""],"In design":["In production",""],"Internal review":["In production",""],"Client approval":["Waiting for you","info"],"Scheduled":["Approved · scheduled","ok"],"Published":["Published","ok"]}[s]||[s,""]);
 const linkOut=(v,label="Open")=>!v?"—":/^https?:\/\//i.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`:esc(v);
@@ -6575,7 +6665,7 @@ function vPortalAdmin(){
   return`<div class="head"><div><div class="eyebrow">${role()==="ceo"?"CEO · Admin":admin?"Operations":"Account Manager"}</div><h1>Client portal</h1><p>Clients sign in at the same link and see only their own account: work in progress, items waiting for their approval, their content calendar and monthly report. Internal briefs, remarks and other clients are never shown.</p></div></div>
   <div class="notice ${ceoCtl?"green":"warn"}">${ceoCtl?"Only you decide when a client can see their portal and which sections they see (Work, Calendar, Report, Ad numbers, Bills).":"Only the CEO switches client portals on and decides what clients see."} ${fin?"Use <b>Preview</b> to check exactly what each client sees, including their bills.":"Add the client's email under <b>Contacts</b> and press <b>Create login</b>. Use <b>Preview</b> to see exactly what they see."}</div>
   <section class="panel access"><header><h2>Your clients</h2><span class="muted">${on} of ${list.length} portals on</span></header><div class="scroll"><table><thead><tr><th>Client</th><th>Account Manager</th><th>Portal</th><th>What they see</th><th class="n">Waiting for client</th><th>Contacts</th><th></th></tr></thead><tbody>
-  ${list.map(c=>{const w=S.tasks.filter(t=>t.client===c.name&&t.status==="Client approval"&&!t.clientHidden).length+S.posts.filter(p=>p.client===c.name&&p.status==="Client approval").length;const n=contacts(c.name).length;return`<tr><td><b style="font-weight:600">${esc(c.name)}</b></td><td>${esc(c.am||"—")}</td><td>${tg(c,"portal_on","On")}</td><td><div style="display:flex;gap:12px;flex-wrap:wrap">${tg(c,"portal_mou","MOU")}${tg(c,"portal_work","Work")}${tg(c,"portal_calendar","Calendar")}${tg(c,"portal_reports","Report")}${tg(c,"portal_ads","Ad numbers")}${tg(c,"portal_bills","Bills")} ${tg(c,"portal_shoots","Shoots")} ${tg(c,"portal_creators","Influencers & models")}</div></td><td class="n">${w?`<span class="chip info">${w}</span>`:'<span class="muted">0</span>'}</td><td>${fin?`<span class="muted">${n}</span>`:`<button class="btn sm" data-managec="${esc(c.name)}">Contacts${n?` (${n})`:""}</button>`}</td><td><button class="btn sm ghost" data-pportal="${esc(c.name)}">Preview</button></td></tr>`}).join("")}
+  ${list.map(c=>{const w=S.tasks.filter(t=>t.client===c.name&&t.status==="Client approval"&&!t.clientHidden).length+S.posts.filter(p=>p.client===c.name&&p.status==="Client approval").length;const n=contacts(c.name).length;return`<tr><td><b style="font-weight:600">${esc(c.name)}</b></td><td>${esc(c.am||"—")}</td><td>${tg(c,"portal_on","On")}</td><td><div style="display:flex;gap:12px;flex-wrap:wrap">${tg(c,"portal_mou","MOU")}${tg(c,"portal_work","Work")}${tg(c,"portal_calendar","Calendar")}${tg(c,"portal_reports","Report")}${tg(c,"portal_ads","Ad numbers")}${tg(c,"portal_bills","Bills")} ${tg(c,"portal_shoots","Shoots")} ${tg(c,"portal_creators","Influencers & models")} ${tg(c,"portal_services","Services")}</div></td><td class="n">${w?`<span class="chip info">${w}</span>`:'<span class="muted">0</span>'}</td><td>${fin?`<span class="muted">${n}</span>`:`<button class="btn sm" data-managec="${esc(c.name)}">Contacts${n?` (${n})`:""}</button>`}</td><td><button class="btn sm ghost" data-pportal="${esc(c.name)}">Preview</button></td></tr>`}).join("")}
   </tbody></table></div></section>`;
 }
 function openPortalClient(name){
